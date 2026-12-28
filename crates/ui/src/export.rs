@@ -1,31 +1,37 @@
-use std::{fs::OpenOptions, io::Write, path::PathBuf};
+use std::{
+    fs::OpenOptions,
+    io::Write,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 use anyhow::{Context, Result};
-use corez_core::{Snapshot, bench::BenchResult, report};
+use corez_core::{
+    Snapshot,
+    bench::BenchResult,
+    report::{self, Document},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Json,
-    Markdown,
-    Text,
+    Pdf,
 }
 
 impl Format {
-    pub const ALL: [Self; 3] = [Self::Json, Self::Markdown, Self::Text];
+    pub const ALL: [Self; 2] = [Self::Pdf, Self::Json];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Json => "JSON (.json)",
-            Self::Markdown => "Markdown (.md)",
-            Self::Text => "Texto (.txt)",
+            Self::Json => "Exportar JSON",
+            Self::Pdf => "Exportar PDF",
         }
     }
 
     fn extension(self) -> &'static str {
         match self {
             Self::Json => "json",
-            Self::Markdown => "md",
-            Self::Text => "txt",
+            Self::Pdf => "pdf",
         }
     }
 }
@@ -34,21 +40,40 @@ pub fn default_dir() -> String {
     std::env::var("HOME").unwrap_or_else(|_| ".".into())
 }
 
-/// Grava o relatório sem nunca sobrescrever um arquivo existente.
+/// Abre o arquivo no aplicativo padrão.
+pub fn open(path: &Path) -> Result<()> {
+    let mut child =
+        Command::new("xdg-open").arg(path).spawn().context("não foi possível executar o xdg-open")?;
+    // Espera em outra thread, para não deixar um processo zumbi.
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
+/// Grava com nome datado na pasta e devolve o caminho.
 pub fn save(dir: &str, format: Format, snapshot: &Snapshot, bench: Option<&BenchResult>) -> Result<PathBuf> {
-    let content = match format {
-        Format::Json => report::to_json(snapshot, bench)?,
-        Format::Markdown | Format::Text => report::to_markdown(snapshot, bench),
-    };
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
     let path = PathBuf::from(dir.trim()).join(format!("corez-report-{stamp}.{}", format.extension()));
+    write_new(&path, format, snapshot, bench)?;
+    Ok(path)
+}
+
+/// Grava o relatório sem nunca sobrescrever um arquivo existente.
+pub fn write_new(
+    path: &Path,
+    format: Format,
+    snapshot: &Snapshot,
+    bench: Option<&BenchResult>,
+) -> Result<()> {
+    let content = match format {
+        Format::Json => report::to_json(snapshot, bench)?.into_bytes(),
+        Format::Pdf => report::to_pdf(&Document::new(snapshot, bench)),
+    };
     OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&path)
-        .and_then(|mut f| f.write_all(content.as_bytes()))
-        .with_context(|| format!("não foi possível gravar {}", path.display()))?;
-    Ok(path)
+        .open(path)
+        .and_then(|mut f| f.write_all(&content))
+        .with_context(|| format!("não foi possível gravar {}", path.display()))
 }
 
 #[cfg(test)]
@@ -68,12 +93,12 @@ mod tests {
         let dir_text = dir.to_str().unwrap();
         for format in Format::ALL {
             let path = save(dir_text, format, &snapshot, None).unwrap();
-            let content = std::fs::read_to_string(path).unwrap();
+            let content = std::fs::read(path).unwrap();
             if format == Format::Json {
-                let json: serde_json::Value = serde_json::from_str(&content).unwrap();
+                let json: serde_json::Value = serde_json::from_slice(&content).unwrap();
                 assert_eq!(json["static"]["cpu"]["threads"], snapshot.info.cpu.threads);
             } else {
-                assert!(content.contains(&snapshot.info.cpu.name));
+                assert!(content.starts_with(b"%PDF-"));
             }
         }
         std::fs::remove_dir_all(&dir).unwrap();

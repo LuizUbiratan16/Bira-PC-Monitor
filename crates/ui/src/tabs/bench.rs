@@ -9,10 +9,7 @@ use corez_core::{
 };
 use eframe::egui::Ui;
 
-use crate::{
-    export::Format,
-    widgets::{fields, section, text, usage_bar},
-};
+use crate::widgets::{fields, section, text, usage_bar};
 
 /// Duração de cada fase (single e multi).
 pub const PHASE: Duration = Duration::from_secs(5);
@@ -66,8 +63,8 @@ impl Drop for BenchState {
     }
 }
 
-/// Devolve o formato, se o usuário pediu para exportar.
-pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut BenchState) -> Option<Format> {
+/// Devolve `true` se o usuário pediu para ver o relatório.
+pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut BenchState) -> bool {
     section(ui, "Benchmark de CPU", |ui| {
         ui.label(
             "Repete um cálculo fixo (inteiros, crivo de primos, Mandelbrot e matrizes) em uma thread e \
@@ -108,16 +105,10 @@ pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut BenchState) -> Option<Format>
         }
     });
 
-    let mut export = None;
-    section(ui, "Relatório", |ui| {
-        ui.label("Reúne todas as abas e, se houver, o resultado do benchmark. Não inclui números de série.");
-        ui.horizontal(|ui| {
-            for format in Format::ALL {
-                if ui.button(format.label()).clicked() {
-                    export = Some(format);
-                }
-            }
-        });
+    let mut open_report = false;
+    ui.horizontal(|ui| {
+        open_report = ui.button("Ver relatório").clicked();
+        ui.weak("O resultado entra no relatório do sistema.");
     });
-    export
+    open_report
 }

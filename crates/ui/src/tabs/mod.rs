@@ -4,6 +4,7 @@ pub mod cpu;
 pub mod graphics;
 pub mod mainboard;
 pub mod memory;
+pub mod report;
 pub mod sensors;
 pub mod spd;
 
@@ -21,10 +22,11 @@ pub enum Tab {
     Graphics,
     Sensors,
     Bench,
+    Report,
 }
 
 impl Tab {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Cpu,
         Self::Caches,
         Self::Mainboard,
@@ -33,6 +35,7 @@ impl Tab {
         Self::Graphics,
         Self::Sensors,
         Self::Bench,
+        Self::Report,
     ];
 
     pub fn label(self) -> &'static str {
@@ -45,6 +48,7 @@ impl Tab {
             Self::Graphics => "Graphics",
             Self::Sensors => "Sensors",
             Self::Bench => "Bench",
+            Self::Report => "Report",
         }
     }
 }
@@ -57,6 +61,7 @@ pub struct State {
     pub dimm: usize,
     pub sensor_filter: String,
     pub bench: bench::BenchState,
+    pub report: report::ReportState,
     smbios: Option<Receiver<Result<Vec<u8>, String>>>,
     pub smbios_error: Option<String>,
 }

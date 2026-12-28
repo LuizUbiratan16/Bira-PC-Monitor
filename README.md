@@ -13,7 +13,8 @@ Inspeção e telemetria de hardware para Linux (X11 e Wayland), reunindo as fun�
 | SPD | Módulo, fabricante, CRC e tabela de timings JEDEC (DDR3, DDR4 e DDR5) |
 | Graphics | Seletor de GPU, PCI, driver, VBIOS, APIs, VRAM, clocks, temperatura, ventoinha, potência, uso |
 | Sensors | Todas as leituras com mínimo, atual, máximo, média e histórico |
-| Bench | Teste single e multi-thread, exportação em JSON, Markdown e TXT |
+| Bench | Teste de CPU single e multi-thread |
+| Report | Relatório com os dados de todas as abas, exportável em PDF e JSON |
 
 ## Build
 
@@ -59,8 +60,7 @@ cargo build --release --no-default-features
 ## Linha de comando
 
 ```
-corez --report json          Relatório no terminal, sem abrir janela
-corez --report md
+corez --report ARQUIVO       Salva o relatório em .pdf ou .json, sem abrir janela (- imprime o JSON)
 corez --bench                Benchmark, sozinho ou com --report
 corez --screenshots DIR      Imagem de cada aba
 ```
@@ -101,7 +101,8 @@ crates/core             Backend, sem dependência de UI
   src/gpu/              Trait GpuProbe: amd, intel, nvidia; fdinfo, vulkan
   src/sensors.rs        hwmon, RAPL e estatísticas
   src/bench.rs          Benchmark determinístico
-  src/report.rs         JSON e Markdown
+  src/report.rs         Modelo do relatório e JSON
+  src/report/pdf.rs     Desenho do PDF
   tests/fixtures/       Leituras reais anonimizadas
 crates/ui               Binário corez (egui)
 ```
@@ -115,6 +116,7 @@ Uma thread dedicada roda os coletores e publica um `Arc<Snapshot>` em um canal l
 - **Sem `dmidecode`.** O core interpreta a mesma tabela binária que ele lê, sem depender do pacote nem do formato do texto.
 - **Sem chamar `sensors`.** O lm-sensors lê o mesmo `/sys/class/hwmon`. Os ajustes de `/etc/sensors.d` não são aplicados.
 - **Sensores lentos à parte.** Alguns firmwares levam centenas de ms por leitura (o `hp-wmi` gasta cerca de 200 ms por ventoinha). Canais assim são lidos em outra thread, a cada 10 s.
+- **PDF gerado sem programas externos.** O `pdf-writer` escreve o arquivo com a Helvetica padrão dos leitores. Caracteres fora do alfabeto latino saem como "?" no PDF; no JSON ficam intactos.
 - **GPUs suspensas não são acordadas** para serem medidas.
 
 ## Benchmark

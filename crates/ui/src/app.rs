@@ -4,7 +4,6 @@ use corez_core::{Command, Monitor, Snapshot, SysRoot};
 use eframe::egui::{self, RichText};
 
 use crate::{
-    export::{self, Format},
     screenshots::Screenshots,
     tabs::{self, State, Tab},
 };
@@ -19,8 +18,6 @@ pub struct App {
     state: State,
     interval_ms: u64,
     paused: bool,
-    export_dir: String,
-    status: Option<Result<PathBuf, String>>,
     screenshots: Option<Screenshots>,
 }
 
@@ -45,8 +42,6 @@ impl App {
             state: State::default(),
             interval_ms,
             paused: false,
-            export_dir: export::default_dir(),
-            status: None,
             screenshots: screenshots.map(Screenshots::new),
         })
     }
@@ -74,28 +69,7 @@ impl App {
                 self.paused = !self.paused;
                 self.monitor.send(Command::SetPaused(self.paused));
             }
-            ui.add_enabled_ui(self.snapshot.is_some(), |ui| {
-                ui.menu_button("Exportar relatório", |ui| self.export_menu(ui));
-            });
         });
-    }
-
-    fn export_menu(&mut self, ui: &mut egui::Ui) {
-        ui.label("Pasta de destino");
-        ui.add(egui::TextEdit::singleline(&mut self.export_dir).desired_width(260.0));
-        for format in Format::ALL {
-            if ui.button(format.label()).clicked() {
-                self.save_report(format);
-                ui.close();
-            }
-        }
-    }
-
-    fn save_report(&mut self, format: Format) {
-        if let Some(s) = &self.snapshot {
-            let result = export::save(&self.export_dir, format, s, self.state.bench.result());
-            self.status = Some(result.map_err(|e| format!("{e:#}")));
-        }
     }
 
     fn status_bar(&self, ui: &mut egui::Ui) {
@@ -113,15 +87,6 @@ impl App {
                     )
                     .on_hover_text(s.errors.join("\n"));
                 }
-            }
-            match &self.status {
-                Some(Ok(path)) => {
-                    ui.label(format!("Relatório salvo em {}", path.display()));
-                }
-                Some(Err(e)) => {
-                    ui.colored_label(ui.visuals().error_fg_color, e);
-                }
-                None => {}
             }
         });
     }
@@ -154,6 +119,9 @@ impl eframe::App for App {
             self.toolbar(ui);
             ui.add_space(4.0);
         });
+        if self.tab != Tab::Report {
+            self.state.report.clear();
+        }
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         egui::CentralPanel::default().show(ui, |ui| {
             if let Some(e) = &self.fatal {
@@ -179,9 +147,13 @@ impl eframe::App for App {
                         }
                     }
                     Tab::Bench => {
-                        if let Some(format) = tabs::bench::show(ui, &snapshot, &mut self.state.bench) {
-                            self.save_report(format);
+                        if tabs::bench::show(ui, &snapshot, &mut self.state.bench) {
+                            self.tab = Tab::Report;
                         }
+                    }
+                    Tab::Report => {
+                        let State { bench, report, .. } = &mut self.state;
+                        tabs::report::show(ui, &snapshot, bench.result(), report);
                     }
                 },
             );

@@ -10,6 +10,8 @@ use anyhow::{Context, Result, bail};
 use corez_core::{SysRoot, bench, collect_once, report};
 use eframe::egui;
 
+use crate::export::Format;
+
 const HELP: &str = "\
 CoreZ: inspeção e telemetria de hardware para Linux
 
@@ -17,7 +19,8 @@ Uso: corez [opções]
 
 Sem opções, abre a interface gráfica.
 
-  --report json|md     Imprime um relatório no terminal e sai
+  --report ARQUIVO     Salva o relatório em ARQUIVO (.json ou .pdf) e sai; use - para
+                       imprimir o JSON no terminal
   --bench              Roda o benchmark de CPU (sozinho ou junto com --report)
   --screenshots DIR    Salva uma imagem de cada aba em DIR e sai
   -h, --help           Mostra esta ajuda
@@ -25,7 +28,7 @@ Sem opções, abre a interface gráfica.
 
 #[derive(Default)]
 struct Args {
-    report: Option<String>,
+    report: Option<PathBuf>,
     bench: bool,
     screenshots: Option<PathBuf>,
 }
@@ -44,10 +47,14 @@ fn parse_args() -> Result<Option<Args>> {
                 return Ok(None);
             }
             "--bench" => args.bench = true,
-            "--report" => match it.next().as_deref() {
-                Some(f @ ("json" | "md")) => args.report = Some(f.to_owned()),
-                _ => bail!("--report precisa de json ou md"),
-            },
+            "--report" => {
+                let path = PathBuf::from(it.next().context("--report precisa de um arquivo .json ou .pdf")?);
+                let known = path.extension().is_some_and(|e| e == "json" || e == "pdf");
+                if !known && path.as_os_str() != "-" {
+                    bail!("--report precisa de um arquivo .json ou .pdf");
+                }
+                args.report = Some(path);
+            }
             "--screenshots" => {
                 args.screenshots = Some(it.next().context("--screenshots precisa de um diretório")?.into());
             }
@@ -85,16 +92,19 @@ fn headless(args: &Args) -> Result<()> {
     } else {
         None
     };
-    let Some(format) = &args.report else {
+    let Some(path) = &args.report else {
         if let Some(r) = result {
             println!("{}", serde_json::to_string_pretty(&r)?);
         }
         return Ok(());
     };
     let snapshot = collect_once(SysRoot::default(), 2, Duration::from_secs(1))?;
-    match format.as_str() {
-        "json" => println!("{}", report::to_json(&snapshot, result.as_ref())?),
-        _ => print!("{}", report::to_markdown(&snapshot, result.as_ref())),
+    if path.as_os_str() == "-" {
+        println!("{}", report::to_json(&snapshot, result.as_ref())?);
+        return Ok(());
     }
+    let format = if path.extension().is_some_and(|e| e == "pdf") { Format::Pdf } else { Format::Json };
+    export::write_new(path, format, &snapshot, result.as_ref())?;
+    println!("Relatório salvo em {}", path.display());
     Ok(())
 }
