@@ -1,0 +1,64 @@
+use std::{sync::Arc, time::Instant};
+
+use serde::Serialize;
+
+use crate::{
+    Result,
+    board::BoardInfo,
+    cpu::{CpuInfo, CpuLive},
+    gpu::{GpuInfo, GpuLive},
+    memory::{MemoryInfo, MemoryLive},
+    sensors::{Reading, SensorRow},
+    spd::SpdReport,
+};
+
+/// Coletor periódico. Cada um preenche a sua parte de [`Live`].
+///
+/// Uma métrica ausente vira [`crate::Metric::na`]; `Err` significa que o coletor inteiro falhou
+/// neste ciclo. Um erro ou pânico aqui não afeta os demais coletores.
+pub trait Collector: Send {
+    fn name(&self) -> &'static str;
+    fn collect(&mut self, now: Instant, out: &mut Live) -> Result<()>;
+}
+
+/// Dados que mudam a cada ciclo.
+#[derive(Debug, Clone, Default)]
+pub struct Live {
+    pub cpu: CpuLive,
+    pub memory: MemoryLive,
+    pub gpus: Vec<GpuLive>,
+    pub readings: Vec<Reading>,
+}
+
+/// Dados que só mudam com outro hardware, ou com uma nova permissão.
+#[derive(Debug, Clone, Serialize)]
+pub struct StaticInfo {
+    pub kernel: String,
+    pub cpu: CpuInfo,
+    pub board: BoardInfo,
+    pub memory: MemoryInfo,
+    pub spd: SpdReport,
+    pub gpus: Vec<GpuInfo>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Snapshot {
+    pub sequence: u64,
+    pub taken_at: String,
+    /// Tempo gasto na coleta deste ciclo.
+    pub collect_ms: f64,
+    #[serde(rename = "static")]
+    pub info: Arc<StaticInfo>,
+    pub cpu: CpuLive,
+    pub memory: MemoryLive,
+    pub gpus: Vec<GpuLive>,
+    pub sensors: Vec<SensorRow>,
+    /// Falhas de coletores inteiros neste ciclo.
+    pub errors: Vec<String>,
+}
+
+impl Snapshot {
+    pub fn sensor(&self, id: &str) -> Option<&SensorRow> {
+        self.sensors.iter().find(|s| s.id == id)
+    }
+}

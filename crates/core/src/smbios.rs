@@ -1,0 +1,280 @@
+//! Parser da tabela SMBIOS (a mesma fonte do `dmidecode`), restrito à memória.
+//!
+//! O arquivo só é legível pelo root. A UI pode pedir autorização e entregar os bytes aqui.
+
+use serde::Serialize;
+
+use crate::{CollectError, Result, SysRoot};
+
+pub const TABLE_PATH: &str = "/sys/firmware/dmi/tables/DMI";
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct SmbiosMemory {
+    pub slots: u32,
+    pub max_capacity_mib: Option<u64>,
+    pub ecc: Option<String>,
+    pub modules: Vec<MemoryDevice>,
+}
+
+/// Estrutura do tipo 17. O número de série é descartado.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct MemoryDevice {
+    pub locator: String,
+    pub bank: String,
+    /// `None` em slot vazio.
+    pub size_mib: Option<u64>,
+    pub form_factor: String,
+    pub kind: String,
+    pub rated_mts: Option<u32>,
+    pub configured_mts: Option<u32>,
+    pub configured_volts: Option<f64>,
+    pub ranks: Option<u8>,
+    pub manufacturer: String,
+    pub part_number: String,
+}
+
+impl SmbiosMemory {
+    pub fn populated(&self) -> impl Iterator<Item = &MemoryDevice> {
+        self.modules.iter().filter(|m| m.size_mib.is_some())
+    }
+
+    /// Canais com módulo instalado, quando o firmware os nomeia nos locators.
+    pub fn channels(&self) -> Option<usize> {
+        let names: std::collections::BTreeSet<String> = self
+            .populated()
+            .filter_map(|m| channel_name(&m.locator).or_else(|| channel_name(&m.bank)))
+            .collect();
+        (!names.is_empty()).then_some(names.len())
+    }
+}
+
+/// Extrai o identificador que vem depois de "channel": `Controller0-ChannelA` vira `CONTROLLER0-A`.
+fn channel_name(text: &str) -> Option<String> {
+    let upper = text.to_ascii_uppercase();
+    let at = upper.find("CHANNEL")?;
+    let id: String = upper[at + 7..]
+        .trim_start_matches([' ', '-', '_'])
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .collect();
+    let id = id.split("DIMM").next().unwrap_or_default();
+    (!id.is_empty()).then(|| format!("{}{id}", &upper[..at]))
+}
+
+pub fn read(root: &SysRoot) -> Result<SmbiosMemory> {
+    let path = root.path(TABLE_PATH);
+    let bytes = std::fs::read(&path).map_err(|e| CollectError::io(&path, &e))?;
+    parse(&bytes)
+}
+
+pub fn parse(table: &[u8]) -> Result<SmbiosMemory> {
+    let mut memory = SmbiosMemory::default();
+    let mut rest = table;
+    let mut structures = 0;
+    while rest.len() >= 4 {
+        let (kind, len) = (rest[0], rest[1] as usize);
+        if len < 4 || len > rest.len() {
+            return Err(CollectError::parse(
+                "SMBIOS",
+                format!("estrutura {structures} com tamanho inválido"),
+            ));
+        }
+        let (body, tail) = rest.split_at(len);
+        // A área de strings termina em dois NUL seguidos.
+        let end = tail.windows(2).position(|w| w == [0, 0]).unwrap_or(tail.len());
+        let strings: Vec<String> =
+            tail[..end].split(|b| *b == 0).map(|s| String::from_utf8_lossy(s).trim().to_owned()).collect();
+        let s = Structure { body, strings: &strings };
+        match kind {
+            16 if s.byte(5) == Some(3) => {
+                memory.slots += u32::from(s.word(0x0D).unwrap_or(0));
+                memory.ecc = s.byte(6).and_then(ecc_name).map(str::to_owned);
+                let kib = match s.dword(0x07) {
+                    Some(0x8000_0000) => s.qword(0x0F).map(|bytes| bytes / 1024),
+                    other => other.map(u64::from),
+                };
+                if let Some(kib) = kib {
+                    *memory.max_capacity_mib.get_or_insert(0) += kib / 1024;
+                }
+            }
+            17 => memory.modules.push(memory_device(&s)),
+            127 => break,
+            _ => {}
+        }
+        structures += 1;
+        rest = tail.get(end + 2..).unwrap_or_default();
+    }
+    if structures == 0 {
+        return Err(CollectError::parse("SMBIOS", "tabela vazia"));
+    }
+    Ok(memory)
+}
+
+struct Structure<'a> {
+    body: &'a [u8],
+    strings: &'a [String],
+}
+
+impl Structure<'_> {
+    fn byte(&self, at: usize) -> Option<u8> {
+        self.body.get(at).copied()
+    }
+    fn word(&self, at: usize) -> Option<u16> {
+        Some(u16::from_le_bytes(self.body.get(at..at + 2)?.try_into().ok()?))
+    }
+    fn dword(&self, at: usize) -> Option<u32> {
+        Some(u32::from_le_bytes(self.body.get(at..at + 4)?.try_into().ok()?))
+    }
+    fn qword(&self, at: usize) -> Option<u64> {
+        Some(u64::from_le_bytes(self.body.get(at..at + 8)?.try_into().ok()?))
+    }
+    fn string(&self, at: usize) -> String {
+        let index = self.byte(at).unwrap_or(0) as usize;
+        index.checked_sub(1).and_then(|i| self.strings.get(i)).cloned().unwrap_or_default()
+    }
+}
+
+fn memory_device(s: &Structure) -> MemoryDevice {
+    let size_mib = match s.word(0x0C) {
+        None | Some(0 | 0xFFFF) => None,
+        Some(0x7FFF) => s.dword(0x1C).map(|v| u64::from(v & 0x7FFF_FFFF)),
+        // Bit 15 ligado: valor em KiB.
+        Some(v) if v & 0x8000 != 0 => Some(u64::from(v & 0x7FFF) / 1024),
+        Some(v) => Some(u64::from(v)),
+    };
+    let speed = |at| s.word(at).filter(|v| *v != 0 && *v != 0xFFFF).map(u32::from);
+    MemoryDevice {
+        locator: s.string(0x10),
+        bank: s.string(0x11),
+        size_mib,
+        form_factor: form_factor(s.byte(0x0E).unwrap_or(2)).to_owned(),
+        kind: memory_type(s.byte(0x12).unwrap_or(2)).to_owned(),
+        rated_mts: speed(0x15),
+        configured_mts: speed(0x20),
+        configured_volts: s.word(0x26).filter(|v| *v != 0).map(|mv| f64::from(mv) / 1000.0),
+        ranks: s.byte(0x1B).map(|a| a & 0x0F).filter(|r| *r != 0),
+        manufacturer: s.string(0x17),
+        part_number: s.string(0x1A),
+    }
+}
+
+fn ecc_name(code: u8) -> Option<&'static str> {
+    Some(match code {
+        3 => "Sem ECC",
+        4 => "Paridade",
+        5 => "ECC de 1 bit",
+        6 => "ECC de múltiplos bits",
+        7 => "CRC",
+        _ => return None,
+    })
+}
+
+fn form_factor(code: u8) -> &'static str {
+    match code {
+        0x05 => "Chip",
+        0x09 => "DIMM",
+        0x0B => "Row of chips (soldada)",
+        0x0D => "SODIMM",
+        0x10 => "Die",
+        0x11 => "CAMM",
+        _ => "Desconhecido",
+    }
+}
+
+fn memory_type(code: u8) -> &'static str {
+    match code {
+        0x18 => "DDR3",
+        0x1A => "DDR4",
+        0x1B => "LPDDR",
+        0x1C => "LPDDR2",
+        0x1D => "LPDDR3",
+        0x1E => "LPDDR4",
+        0x20 => "HBM",
+        0x21 => "HBM2",
+        0x22 => "DDR5",
+        0x23 => "LPDDR5",
+        0x24 => "HBM3",
+        _ => "Desconhecido",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn structure(kind: u8, len: usize, set: &[(usize, &[u8])], strings: &[&str]) -> Vec<u8> {
+        let mut body = vec![0u8; len];
+        body[0] = kind;
+        body[1] = len as u8;
+        for (at, bytes) in set {
+            body[*at..*at + bytes.len()].copy_from_slice(bytes);
+        }
+        for s in strings {
+            body.extend(s.as_bytes());
+            body.push(0);
+        }
+        if strings.is_empty() {
+            body.push(0);
+        }
+        body.push(0);
+        body
+    }
+
+    fn module(locator: &str, size: u16) -> Vec<u8> {
+        structure(
+            17,
+            0x28,
+            &[
+                (0x0C, &size.to_le_bytes()),
+                (0x0E, &[0x0D]),
+                (0x10, &[1]),
+                (0x12, &[0x1A]),
+                (0x15, &3200u16.to_le_bytes()),
+                (0x17, &[2]),
+                (0x1B, &[1]),
+                (0x20, &2667u16.to_le_bytes()),
+                (0x26, &1200u16.to_le_bytes()),
+            ],
+            &[locator, "ACME"],
+        )
+    }
+
+    #[test]
+    fn memory_structures() {
+        let mut table = structure(0, 0x18, &[], &["BIOS"]);
+        table.extend(structure(
+            16,
+            0x17,
+            &[(5, &[3]), (6, &[3]), (7, &(64u32 << 20).to_le_bytes()), (0x0D, &[2, 0])],
+            &[],
+        ));
+        table.extend(module("Controller0-ChannelA-DIMM0", 8192));
+        table.extend(module("Controller1-ChannelA-DIMM0", 0));
+        table.extend(structure(127, 4, &[], &[]));
+
+        let m = parse(&table).unwrap();
+        assert_eq!((m.slots, m.max_capacity_mib), (2, Some(65536)));
+        assert_eq!(m.modules.len(), 2);
+        assert_eq!(m.channels(), Some(1));
+        let first = &m.modules[0];
+        assert_eq!(first.size_mib, Some(8192));
+        assert_eq!((first.kind.as_str(), first.manufacturer.as_str()), ("DDR4", "ACME"));
+        assert_eq!((first.rated_mts, first.configured_mts), (Some(3200), Some(2667)));
+        assert_eq!(first.configured_volts, Some(1.2));
+        assert_eq!(m.modules[1].size_mib, None);
+    }
+
+    #[test]
+    fn channel_names() {
+        assert_ne!(channel_name("Controller0-ChannelA"), channel_name("Controller1-ChannelA"));
+        assert_eq!(channel_name("P0 CHANNEL B").as_deref(), Some("P0 B"));
+        assert_eq!(channel_name("DIMM 0"), None);
+    }
+
+    #[test]
+    fn damaged_table_is_an_error() {
+        assert!(parse(&[]).is_err());
+        assert!(parse(&[17, 200, 0, 0, 1]).is_err());
+        assert!(parse(&[17, 1, 0, 0, 1]).is_err());
+    }
+}

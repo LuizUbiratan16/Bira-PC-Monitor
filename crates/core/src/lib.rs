@@ -1,0 +1,28 @@
+//! Backend do CoreZ: coleta de hardware no Linux sem nenhuma dependência de UI.
+//!
+//! * [`Metric`] representa um valor ou o motivo de ele não existir. Não há dados simulados.
+//! * [`Collector`] é a interface dos coletores periódicos e [`gpu::GpuProbe`] a dos backends de GPU.
+//! * [`Monitor`] roda tudo em uma thread própria e publica [`Snapshot`]s por canal.
+
+pub mod bench;
+pub mod board;
+pub mod cpu;
+mod cpu_names;
+mod error;
+pub mod gpu;
+pub mod memory;
+mod metric;
+mod monitor;
+pub mod pci;
+pub mod report;
+pub mod sensors;
+pub mod smbios;
+mod snapshot;
+pub mod spd;
+mod sysfs;
+
+pub use error::{CollectError, Result};
+pub use metric::Metric;
+pub use monitor::{Command, Monitor, collect_once};
+pub use snapshot::{Collector, Live, Snapshot, StaticInfo};
+pub use sysfs::SysRoot;

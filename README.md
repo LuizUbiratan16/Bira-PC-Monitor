@@ -1,0 +1,157 @@
+# CoreZ
+
+Inspeção e telemetria de hardware para Linux (X11 e Wayland), reunindo as funções do CPU-Z e do GPU-Z em uma interface só. Lê direto do kernel e dos drivers, roda sem root e não simula dados: o que não puder ser lido aparece como **N/A**, com o motivo no tooltip.
+
+![Aba CPU](docs/1-cpu.png)
+
+| Aba | Conteúdo |
+|---|---|
+| CPU | Identificação, codinome, TDP e limites, clocks, multiplicador, instruções, gráfico de uso e clock por thread |
+| Caches | L1d, L1i, L2 e L3 com tamanho, associatividade, conjuntos, linha e compartilhamento |
+| Mainboard | Placa, BIOS/UEFI, chipset, host bridge, Secure Boot |
+| Memory | Tipo, capacidade, canais, slots, velocidade, uso em tempo real |
+| SPD | Módulo, fabricante, CRC e tabela de timings JEDEC (DDR3, DDR4 e DDR5) |
+| Graphics | Seletor de GPU, PCI, driver, VBIOS, APIs, VRAM, clocks, temperatura, ventoinha, potência, uso |
+| Sensors | Todas as leituras com mínimo, atual, máximo, média e histórico |
+| Bench | Teste single e multi-thread, exportação em JSON, Markdown e TXT |
+
+## Build
+
+Precisa do Rust 1.95 ou mais novo.
+
+```bash
+cargo build --release
+```
+
+O binário fica em `target/release/corez`. Para instalar no menu:
+
+```bash
+install -Dm755 target/release/corez ~/.local/bin/corez
+```
+
+```bash
+install -Dm644 packaging/corez.desktop ~/.local/share/applications/corez.desktop
+```
+
+### Dependências do sistema
+
+Nenhuma biblioteca C precisa de cabeçalhos na compilação; tudo abaixo é carregado em runtime.
+
+| Pacote (Arch / Debian) | Para quê | Obrigatório |
+|---|---|---|
+| `libxkbcommon`, `wayland` ou `libx11` / `libxkbcommon0`, `libwayland-client0` ou `libx11-6` | Janela | Sim |
+| `mesa` / `libgl1`, `libegl1` | Renderização OpenGL | Sim |
+| `hwdata` / `pci.ids` | Nomes de chipset e GPU | Não, mostra os IDs |
+| `vulkan-icd-loader` / `libvulkan1` | Versão do Vulkan e VRAM | Não |
+| `nvidia-utils` / driver proprietário | Métricas NVIDIA (NVML ou `nvidia-smi`) | Não |
+| `polkit` | Botão "Autorizar leitura única" da aba Memory | Não |
+
+O `libudev` não é necessário: a enumeração é feita pelo sysfs.
+
+### Features
+
+`nvidia` e `vulkan` vêm ligadas e só carregam as bibliotecas se elas existirem. Para retirá-las:
+
+```bash
+cargo build --release --no-default-features
+```
+
+## Linha de comando
+
+```
+corez --report json          Relatório no terminal, sem abrir janela
+corez --report md
+corez --bench                Benchmark, sozinho ou com --report
+corez --screenshots DIR      Imagem de cada aba
+```
+
+## Permissões
+
+O CoreZ nunca roda como root. Três grupos de dados são restritos pelo kernel:
+
+| Dado | Restrição | Como liberar |
+|---|---|---|
+| Slots, canais, velocidade configurada | `/sys/firmware/dmi/tables/DMI` só para root | Botão na aba Memory, que pede a senha e lê uma vez |
+| Potência do processador | `/sys/class/powercap/*/energy_uj` só para root | Regra abaixo |
+| SPD | O módulo do kernel precisa estar carregado | `sudo modprobe ee1004` (DDR4), `spd5118` (DDR5) ou `at24` (DDR3) |
+
+Para liberar a potência ao grupo `wheel` de forma permanente, crie `/etc/tmpfiles.d/corez.conf`:
+
+```
+z /sys/class/powercap/intel-rapl:*/energy_uj 0440 root wheel -
+```
+
+O kernel fechou esse contador por causa do ataque [PLATYPUS](https://platypusattack.com/), que o usa para inferir dados de outros processos. Só libere em uma máquina em que você confia nos usuários do grupo.
+
+Números de série e UUIDs nunca são guardados, mostrados ou exportados.
+
+## Arquitetura
+
+```
+Cargo.toml              Workspace e versões das dependências
+crates/core             Backend, sem dependência de UI
+  src/metric.rs         Metric<T>: valor, ou o motivo de não haver
+  src/snapshot.rs       Trait Collector, Live, StaticInfo, Snapshot
+  src/monitor.rs        Thread de coleta, comandos e canal
+  src/cpu.rs            cpuinfo, topologia, caches, cpufreq, /proc/stat
+  src/memory.rs         meminfo + SMBIOS + SPD
+  src/smbios.rs         Parser da tabela SMBIOS
+  src/spd.rs            Decodificador DDR3/DDR4/DDR5
+  src/board.rs, pci.rs  DMI, chipset, pci.ids
+  src/gpu/              Trait GpuProbe: amd, intel, nvidia; fdinfo, vulkan
+  src/sensors.rs        hwmon, RAPL e estatísticas
+  src/bench.rs          Benchmark determinístico
+  src/report.rs         JSON e Markdown
+  tests/fixtures/       Leituras reais anonimizadas
+crates/ui               Binário corez (egui)
+```
+
+Uma thread dedicada roda os coletores e publica um `Arc<Snapshot>` em um canal limitado. A UI só redesenha quando chega um snapshot ou há interação. Um coletor que falhe, ou mesmo entre em pânico, vira um aviso na barra de status sem afetar os outros.
+
+### Decisões
+
+- **egui em vez de iced.** O modo imediato combina com telas que mudam por inteiro a cada amostra, os gráficos são desenhados direto no `Painter`, e o backend `glow` só exige OpenGL. No iced (arquitetura Elm), cada interação passaria por mensagens e estado extra, sem ganho aqui.
+- **Sem `sysinfo`.** O core já lê `/proc/stat`, `/proc/meminfo` e cpufreq diretamente, e o crate esconderia a diferença entre "não existe" e "sem permissão", necessária para os tooltips.
+- **Sem `dmidecode`.** O core interpreta a mesma tabela binária que ele lê, sem depender do pacote nem do formato do texto.
+- **Sem chamar `sensors`.** O lm-sensors lê o mesmo `/sys/class/hwmon`. Os ajustes de `/etc/sensors.d` não são aplicados.
+- **Sensores lentos à parte.** Alguns firmwares levam centenas de ms por leitura (o `hp-wmi` gasta cerca de 200 ms por ventoinha). Canais assim são lidos em outra thread, a cada 10 s.
+- **GPUs suspensas não são acordadas** para serem medidas.
+
+## Benchmark
+
+Cada unidade de trabalho repete as mesmas contas e confere uma soma de verificação, então uma CPU instável é detectada. 1000 pontos equivalem a um núcleo do Core i3-1115G4 a 4,1 GHz. Compare apenas resultados com a mesma versão (`corez-bench-1`) e binários `--release`. Os pontos não têm relação com os do CPU-Z.
+
+## O que foi testado
+
+Conferido em hardware real: um notebook com Core i3-1115G4, iGPU Intel (i915) e DDR4 SO-DIMM. Os timings do SPD batem com o `decode-dimms`.
+
+Os backends de **AMD, NVIDIA, Intel `xe`, DDR3 e DDR5** seguem a documentação dos drivers e do JEDEC, mas ainda não rodaram em hardware real. Os parsers de AMD, NVIDIA (`nvidia-smi`), `xe` e DDR5 têm testes com dados montados; o DDR3 e a NVML não têm teste.
+
+## Limitações conhecidas
+
+- O uso de GPU Intel soma apenas os processos do seu usuário. O contador global exige `CAP_PERFMON`.
+- Codinomes e litografias vêm de uma tabela interna. Modelos novos aparecem como N/A até serem incluídos.
+- O TDP só aparece em CPUs que o informam pelo RAPL, em geral Intel.
+- O bus é o valor nominal do CPUID, não uma medição. CPUs AMD não o informam.
+- Alguns sensores ACPI são valores fixos do firmware. O CoreZ mostra o que o firmware responde.
+- GPUs fora do barramento PCI (SoCs ARM) e conectadas com o programa aberto não são detectadas.
+
+## O que falta para a paridade com CPU-Z e GPU-Z no Windows
+
+Os dois usam um driver próprio em modo kernel. No Linux, estes itens exigiriam root, um módulo de kernel ou FFI proprietário:
+
+| Recurso | O que exigiria |
+|---|---|
+| Vcore e VID | MSR `0x198` (Intel) por `/dev/cpu/*/msr`, ou SVI2/SVI3 pelo SMU (AMD, módulo `ryzen_smu`); tensões da placa pedem o driver do Super I/O (`nct6775`, `it87`) |
+| Bus medido | Leitura de MSR e temporização por core |
+| Multiplicador, turbo por core | MSR `0xCE` e `0x1AD` |
+| Timings ativos, command rate, clock do controlador | Registros do controlador de memória (MCHBAR na Intel, UMC/SMN na AMD) por `/dev/mem` ou módulo próprio, um por geração |
+| TDP e PPT da AMD | `ryzen_smu` ou FFI com o RyzenAdj |
+| SPD sem driver, escrita de SPD | Acesso direto ao SMBus. Deixado de fora por risco de corromper o módulo |
+| Hotspot e temperatura de memória NVIDIA | NVAPI, sem equivalente público no Linux |
+| ROPs, TMUs, shaders, tamanho do die | Base própria por device ID, além de `libdrm_amdgpu` (AMD) e NVML/CUDA (NVIDIA) |
+| Tipo e fabricante da VRAM | `libdrm_amdgpu` na AMD; NVAPI na NVIDIA |
+| Extração do VBIOS | Leitura de `rom` no sysfs como root |
+| Uso global da GPU Intel e por engine | `perf_event_open` no PMU do i915/xe com `CAP_PERFMON` |
+| Sensores de iluminação, bombas, hubs USB | Protocolos proprietários por fabricante (liquidctl, OpenRGB) |
+| Validação online de resultados | Serviço próprio |

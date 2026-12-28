@@ -1,0 +1,72 @@
+use corez_core::{
+    Snapshot,
+    sensors::{HISTORY_LEN, SensorRow},
+};
+use eframe::egui::{self, RichText, Ui, vec2};
+
+use super::State;
+use crate::widgets::{accent, metric, sparkline};
+
+/// Devolve `true` se o usuário pediu para zerar as estatísticas.
+pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut State) -> bool {
+    let mut reset = false;
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut state.sensor_filter)
+                .hint_text("Filtrar sensores")
+                .desired_width(200.0),
+        );
+        reset = ui.button("Zerar mín./máx.").clicked();
+        ui.weak("Passe o mouse em N/A para ver o motivo");
+    });
+    ui.add_space(4.0);
+
+    let filter = state.sensor_filter.to_lowercase();
+    let rows: Vec<&SensorRow> = s
+        .sensors
+        .iter()
+        .filter(|r| {
+            filter.is_empty()
+                || r.label.to_lowercase().contains(&filter)
+                || r.group.to_lowercase().contains(&filter)
+        })
+        .collect();
+    if rows.is_empty() {
+        ui.weak("Nenhum sensor corresponde ao filtro.");
+        return reset;
+    }
+
+    egui::Grid::new("sensors").striped(true).num_columns(6).spacing([18.0, 5.0]).show(ui, |ui| {
+        for title in ["Sensor", "Mínimo", "Atual", "Máximo", "Média", "Histórico"] {
+            ui.label(RichText::new(title).weak());
+        }
+        ui.end_row();
+        let mut group = "";
+        for r in rows {
+            if r.group != group {
+                group = &r.group;
+                ui.label(RichText::new(group).strong().color(accent(ui)));
+                ui.end_row();
+            }
+            let stat = |ui: &mut Ui, v: Option<f64>| match v {
+                Some(v) => ui.label(r.kind.format(v)),
+                None => ui.weak("–"),
+            };
+            ui.allocate_ui_with_layout(
+                vec2(170.0, 18.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_min_width(170.0);
+                    ui.add(egui::Label::new(&r.label).truncate());
+                },
+            );
+            stat(ui, r.min);
+            metric(ui, &r.current, |v| r.kind.format(*v));
+            stat(ui, r.max);
+            stat(ui, r.average);
+            sparkline(ui, &r.history, None, vec2(170.0, 18.0), HISTORY_LEN);
+            ui.end_row();
+        }
+    });
+    reset
+}
