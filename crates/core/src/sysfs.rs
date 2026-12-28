@@ -35,15 +35,17 @@ pub fn read(path: &Path) -> Result<String> {
 
 pub fn read_num<T: FromStr>(path: &Path) -> Result<T> {
     let text = read(path)?;
-    text.parse()
-        .map_err(|_| CollectError::parse(path.display().to_string(), format!("{text:?} não é um número")))
+    text.parse().map_err(|_| {
+        CollectError::parse(path.display().to_string(), t!("{0} não é um número", format!("{text:?}")))
+    })
 }
 
 /// Lê um hexadecimal com prefixo `0x`, como os IDs PCI.
 pub fn read_hex(path: &Path) -> Result<u32> {
     let text = read(path)?;
-    u32::from_str_radix(text.trim_start_matches("0x"), 16)
-        .map_err(|_| CollectError::parse(path.display().to_string(), format!("{text:?} não é hexadecimal")))
+    u32::from_str_radix(text.trim_start_matches("0x"), 16).map_err(|_| {
+        CollectError::parse(path.display().to_string(), t!("{0} não é hexadecimal", format!("{text:?}")))
+    })
 }
 
 /// Entradas de um diretório em ordem natural (`cpu2` antes de `cpu10`). Vazio se não existir.

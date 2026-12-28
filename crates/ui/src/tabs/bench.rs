@@ -4,8 +4,10 @@ use std::{
 };
 
 use corez_core::{
-    Snapshot,
+    CollectError, Snapshot,
     bench::{self, BenchResult, Control},
+    i18n::{number, tr},
+    t,
 };
 use eframe::egui::Ui;
 
@@ -15,7 +17,7 @@ use crate::widgets::{fields, section, text, usage_bar};
 pub const PHASE: Duration = Duration::from_secs(5);
 
 struct Running {
-    receiver: Receiver<Result<BenchResult, String>>,
+    receiver: Receiver<Result<BenchResult, CollectError>>,
     control: Control,
     started: Instant,
 }
@@ -23,7 +25,7 @@ struct Running {
 #[derive(Default)]
 pub struct BenchState {
     running: Option<Running>,
-    outcome: Option<Result<BenchResult, String>>,
+    outcome: Option<Result<BenchResult, CollectError>>,
 }
 
 impl BenchState {
@@ -36,7 +38,9 @@ impl BenchState {
         let outcome = match running.receiver.try_recv() {
             Ok(outcome) => outcome,
             Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => Err("o benchmark foi interrompido".into()),
+            Err(TryRecvError::Disconnected) => {
+                Err(CollectError::Unsupported(t!("o benchmark foi interrompido")))
+            }
         };
         self.outcome = Some(outcome);
         self.running = None;
@@ -47,7 +51,7 @@ impl BenchState {
         let control = Control::default();
         let (ctx, worker) = (ctx.clone(), control.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(bench::run(PHASE, &worker).map_err(|e| e.to_string()));
+            let _ = tx.send(bench::run(PHASE, &worker));
             ctx.request_repaint();
         });
         self.outcome = None;
@@ -65,21 +69,23 @@ impl Drop for BenchState {
 
 /// Devolve `true` se o usuário pediu para ver o relatório.
 pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut BenchState) -> bool {
-    section(ui, "Benchmark de CPU", |ui| {
+    section(ui, tr("Benchmark de CPU"), |ui| {
         ui.label(
-            "Repete um cálculo fixo (inteiros, crivo de primos, Mandelbrot e matrizes) em uma thread e \
-             depois em todas. Dura cerca de 10 segundos.",
+            tr("Repete um cálculo fixo (inteiros, crivo de primos, Mandelbrot e matrizes) em uma thread e depois em todas. Dura cerca de 10 segundos."),
         );
-        ui.weak(format!("{}: 1000 pontos equivalem a um núcleo do Core i3-1115G4.", bench::VERSION));
+        ui.weak(
+            t!("{0}: 1000 pontos equivalem a um núcleo do Core i3-1115G4.", bench::VERSION.to_owned())
+                .to_string(),
+        );
         ui.add_space(6.0);
         if let Some(running) = &state.running {
             let done = running.started.elapsed().as_secs_f64() / (PHASE.as_secs_f64() * 2.1);
             usage_bar(ui, done, if done < 0.52 { "Single-thread" } else { "Multi-thread" }.into());
-            if ui.button("Cancelar").clicked() {
+            if ui.button(tr("Cancelar")).clicked() {
                 running.control.cancel();
             }
             ui.ctx().request_repaint_after(Duration::from_millis(100));
-        } else if ui.button("Iniciar").clicked() {
+        } else if ui.button(tr("Iniciar")).clicked() {
             state.start(ui.ctx());
         }
         match &state.outcome {
@@ -89,17 +95,17 @@ pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut BenchState) -> bool {
                     text(ui, "CPU", &s.info.cpu.name);
                     text(ui, "Single-thread", format!("{:.0}", r.single_score));
                     text(ui, "Multi-thread", format!("{:.0}", r.multi_score));
-                    text(ui, "Ganho", format!("{:.2}× com {} threads", r.scaling, r.threads));
+                    text(ui, tr("Ganho"), t!("{0}× com {1} threads", number(r.scaling, 2), r.threads));
                 });
                 if !r.optimized {
                     ui.colored_label(
                         ui.visuals().warn_fg_color,
-                        "Binário de debug: compile com --release para um score comparável.",
+                        tr("Binário sem otimizações: compile com --release para um score comparável."),
                     );
                 }
             }
             Some(Err(e)) => {
-                ui.label(e);
+                ui.label(e.to_string());
             }
             None => {}
         }
@@ -107,8 +113,8 @@ pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut BenchState) -> bool {
 
     let mut open_report = false;
     ui.horizontal(|ui| {
-        open_report = ui.button("Ver relatório").clicked();
-        ui.weak("O resultado entra no relatório do sistema.");
+        open_report = ui.button(tr("Ver relatório")).clicked();
+        ui.weak(tr("O resultado entra no relatório do sistema."));
     });
     open_report
 }

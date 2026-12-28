@@ -4,7 +4,7 @@ use std::ffi::CStr;
 
 use ash::vk;
 
-use crate::pci::PciDevice;
+use crate::{i18n::Text, pci::PciDevice};
 
 #[derive(Debug, Clone)]
 pub struct VulkanDevice {
@@ -28,19 +28,19 @@ pub fn matching<'a>(devices: &'a [VulkanDevice], pci: &PciDevice) -> Option<&'a 
         })
 }
 
-pub fn enumerate() -> Result<Vec<VulkanDevice>, String> {
+pub fn enumerate() -> Result<Vec<VulkanDevice>, Text> {
     // SAFETY: abre o loader do sistema; `entry` vive até o fim da função, depois da instância.
     let entry = unsafe { ash::Entry::load() }
-        .map_err(|_| "libvulkan.so.1 não encontrada (pacote vulkan-icd-loader ou libvulkan1)".to_owned())?;
+        .map_err(|_| t!("libvulkan.so.1 não encontrada (pacote vulkan-icd-loader ou libvulkan1)"))?;
     let app = vk::ApplicationInfo::default().application_name(c"corez").api_version(vk::API_VERSION_1_2);
     let create = vk::InstanceCreateInfo::default().application_info(&app);
     // SAFETY: `create` e `app` são válidos durante a chamada.
     let instance = unsafe { entry.create_instance(&create, None) }
-        .map_err(|e| format!("o Vulkan não criou uma instância: {e}"))?;
+        .map_err(|e| t!("o Vulkan não criou uma instância: {0}", e.to_string()))?;
     // SAFETY: a instância é válida e só é destruída depois do último uso.
     let devices = unsafe { instance.enumerate_physical_devices() }
         .map(|list| list.into_iter().map(|d| unsafe { describe(&instance, d) }).collect())
-        .map_err(|e| format!("o Vulkan não listou as GPUs: {e}"));
+        .map_err(|e| t!("o Vulkan não listou as GPUs: {0}", e.to_string()));
     unsafe { instance.destroy_instance(None) };
     devices
 }

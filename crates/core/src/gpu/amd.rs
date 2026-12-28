@@ -23,7 +23,7 @@ impl AmdProbe {
     fn dpm(&self, file: &str) -> Result<Dpm> {
         let path = self.paths.device.join(file);
         parse_dpm(&read(&path)?)
-            .ok_or_else(|| CollectError::parse(path.display().to_string(), "nenhum estado de clock"))
+            .ok_or_else(|| CollectError::parse(path.display().to_string(), t!("nenhum estado de clock")))
     }
 }
 
@@ -62,13 +62,13 @@ impl GpuProbe for AmdProbe {
         info.vbios = read(&d.join("vbios_version")).into();
         info.vram_total_mib = self.mib("mem_info_vram_total");
         if info.integrated.value == Some(true) {
-            info.vram_total_mib.note = Some("RAM reservada para a GPU pelo firmware".into());
+            info.vram_total_mib.note = Some(t!("RAM reservada para a GPU pelo firmware"));
         }
         info.max_core_mhz = self.dpm("pp_dpm_sclk").map(|d| d.max).into();
         let cap = list(&d.join("hwmon")).into_iter().map(|h| h.join("power1_cap")).next();
         info.power_limit_w = match cap {
             Some(path) => Metric::from(read_num::<f64>(&path)).map(|uw| uw / 1e6),
-            None => Metric::na("a GPU não tem hwmon"),
+            None => Metric::na(t!("a GPU não tem hwmon")),
         };
     }
 
@@ -81,8 +81,8 @@ impl GpuProbe for AmdProbe {
         // O hwmon mede o clock real; o estado DPM só entra se ele faltar.
         let state = |file: &str| match self.dpm(file) {
             Ok(Dpm { current: Some(mhz), .. }) => Metric::ok(mhz),
-            Ok(_) => Metric::na(format!("{file} não marca nenhum estado ativo")),
-            Err(e) => Metric::na(e.to_string()),
+            Ok(_) => Metric::na(t!("{0} não marca nenhum estado ativo", file.to_owned())),
+            Err(e) => Metric::na(e),
         };
         live.memory_mhz = state("pp_dpm_mclk");
         if list(&d.join("hwmon")).iter().all(|h| !h.join("freq1_input").exists()) {
@@ -123,6 +123,6 @@ mod tests {
         assert_eq!(live.load_percent.value, Some(37.0));
         assert_eq!(live.vram_used_mib.value, Some(1024.0));
         assert_eq!((live.core_mhz.value, live.memory_mhz.value), (Some(500.0), Some(96.0)));
-        assert!(live.memory_load_percent.note.unwrap().contains("mem_busy_percent"));
+        assert!(live.memory_load_percent.note.unwrap().to_string().contains("mem_busy_percent"));
     }
 }

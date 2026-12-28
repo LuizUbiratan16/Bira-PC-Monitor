@@ -17,4 +17,5 @@ chrono.workspace = true
 corez-core = { workspace = true }
 eframe.workspace = true
 image.workspace = true
+serde.workspace = true
 serde_json.workspace = true

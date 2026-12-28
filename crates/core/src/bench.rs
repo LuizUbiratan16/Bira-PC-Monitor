@@ -128,12 +128,12 @@ fn phase(threads: usize, duration: Duration, control: &Control) -> Result<f64> {
         }
     });
     if control.cancel.load(Ordering::Relaxed) {
-        return Err(CollectError::Unsupported("benchmark cancelado".into()));
+        return Err(CollectError::Unsupported(t!("benchmark cancelado")));
     }
     if corrupted.into_inner() {
-        return Err(CollectError::Unsupported(
-            "a soma de verificação divergiu: a CPU pode estar instável (overclock ou undervolt)".into(),
-        ));
+        return Err(CollectError::Unsupported(t!(
+            "a soma de verificação divergiu: a CPU pode estar instável (overclock ou undervolt)"
+        )));
     }
     let rate = units.into_inner() as f64 / start.elapsed().as_secs_f64();
     Ok(rate / REFERENCE_UNITS_PER_SECOND * 1000.0)

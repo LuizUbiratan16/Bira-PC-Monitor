@@ -3,7 +3,9 @@ use std::{path::PathBuf, sync::Arc};
 use corez_core::{
     Snapshot,
     bench::BenchResult,
+    i18n::{language, tr},
     report::{Document, Field, Section, Table},
+    t,
 };
 use eframe::egui::{self, RichText, Sense, Ui};
 
@@ -47,6 +49,10 @@ pub fn show(ui: &mut Ui, current: &Arc<Snapshot>, bench: Option<&BenchResult>, s
         document: Document::new(current, bench),
     });
 
+    if report.document.language != language() {
+        report.document = Document::new(&report.snapshot, report.bench.as_ref());
+    }
+
     let mut refresh = false;
     ui.horizontal_wrapped(|ui| {
         for format in Format::ALL {
@@ -55,16 +61,16 @@ pub fn show(ui: &mut Ui, current: &Arc<Snapshot>, bench: Option<&BenchResult>, s
                 *saved = Some(result.map_err(|e| format!("{e:#}")));
             }
         }
-        ui.weak("em");
+        ui.weak(tr("em"));
         ui.add(egui::TextEdit::singleline(dir).desired_width(260.0));
-        refresh = ui.button("Atualizar dados").clicked();
+        refresh = ui.button(tr("Atualizar dados")).clicked();
     });
     match saved {
         Some(Ok(path)) => {
             let mut failed = None;
             ui.horizontal_wrapped(|ui| {
-                ui.label(format!("Salvo em {}", path.display()));
-                if ui.button("Abrir").clicked() {
+                ui.label(t!("Relatório salvo em {0}", path.display().to_string()).to_string());
+                if ui.button(tr("Abrir")).clicked() {
                     failed = export::open(path).err();
                 }
             });
@@ -94,7 +100,7 @@ pub fn show(ui: &mut Ui, current: &Arc<Snapshot>, bench: Option<&BenchResult>, s
 fn show_section(ui: &mut Ui, index: usize, s: &Section) {
     // Valores longos não cabem em meia coluna. O nome do componente vem sempre no topo.
     let is_long = |f: &&Field| f.value.as_ref().is_ok_and(|v| v.chars().count() > 38);
-    let (top, rest) = s.fields.split_at(s.fields.iter().take_while(|f| f.label == "Nome").count());
+    let (top, rest) = s.fields.split_at(s.fields.iter().take_while(|f| f.label == tr("Nome")).count());
     let (long, short): (Vec<&Field>, Vec<&Field>) = rest.iter().partition(is_long);
     if !top.is_empty() {
         fields(ui, &format!("report-{index}-top"), &top.iter().collect::<Vec<_>>());

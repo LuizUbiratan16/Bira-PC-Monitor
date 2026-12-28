@@ -9,7 +9,9 @@ use anyhow::{Context, Result};
 use corez_core::{
     Snapshot,
     bench::BenchResult,
+    i18n::tr,
     report::{self, Document},
+    t,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,8 +25,8 @@ impl Format {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Json => "Exportar JSON",
-            Self::Pdf => "Exportar PDF",
+            Self::Json => tr("Exportar JSON"),
+            Self::Pdf => tr("Exportar PDF"),
         }
     }
 
@@ -43,7 +45,7 @@ pub fn default_dir() -> String {
 /// Abre o arquivo no aplicativo padrão.
 pub fn open(path: &Path) -> Result<()> {
     let mut child =
-        Command::new("xdg-open").arg(path).spawn().context("não foi possível executar o xdg-open")?;
+        Command::new("xdg-open").arg(path).spawn().context(tr("não foi possível executar o xdg-open"))?;
     // Espera em outra thread, para não deixar um processo zumbi.
     std::thread::spawn(move || child.wait());
     Ok(())
@@ -73,7 +75,7 @@ pub fn write_new(
         .create_new(true)
         .open(path)
         .and_then(|mut f| f.write_all(&content))
-        .with_context(|| format!("não foi possível gravar {}", path.display()))
+        .with_context(|| t!("não foi possível gravar {0}", path.display().to_string()))
 }
 
 #[cfg(test)]

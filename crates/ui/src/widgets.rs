@@ -1,5 +1,7 @@
 //! Peças reutilizadas pelas abas.
 
+use std::fmt::Display;
+
 use corez_core::Metric;
 use eframe::egui::{self, Color32, CornerRadius, RichText, Sense, Shape, Stroke, Ui, Vec2, pos2, vec2};
 
@@ -34,7 +36,7 @@ fn metric_label<T>(ui: &mut Ui, m: &Metric<T>, format: impl FnOnce(&T) -> String
         None => ui.add(egui::Label::new(RichText::new("N/A").weak().underline()).sense(Sense::hover())),
     };
     if let Some(note) = &m.note {
-        response.on_hover_text(note);
+        response.on_hover_text(note.to_string());
     }
 }
 
@@ -44,35 +46,14 @@ pub fn field<T>(ui: &mut Ui, label: &str, m: &Metric<T>, format: impl FnOnce(&T)
     ui.end_row();
 }
 
-pub fn field_text(ui: &mut Ui, label: &str, m: &Metric<String>) {
-    field(ui, label, m, String::clone);
+pub fn field_text(ui: &mut Ui, label: &str, m: &Metric<impl Display>) {
+    field(ui, label, m, ToString::to_string);
 }
 
-pub fn text(ui: &mut Ui, label: &str, value: impl Into<String>) {
+pub fn text(ui: &mut Ui, label: &str, value: impl Display) {
     ui.label(RichText::new(label).weak());
-    ui.add(egui::Label::new(RichText::new(value).strong()).wrap());
+    ui.add(egui::Label::new(RichText::new(value.to_string()).strong()).wrap());
     ui.end_row();
-}
-
-pub fn mhz(v: &f64) -> String {
-    format!("{v:.0} MHz")
-}
-
-pub fn watts(v: &f64) -> String {
-    format!("{v:.1} W")
-}
-
-pub fn celsius(v: &f64) -> String {
-    format!("{v:.1} °C")
-}
-
-pub fn percent(v: &f64) -> String {
-    format!("{v:.1} %")
-}
-
-/// MiB em GiB quando passa de 1 GiB.
-pub fn mib(v: &f64) -> String {
-    if *v >= 1024.0 { format!("{:.2} GiB", v / 1024.0) } else { format!("{v:.0} MiB") }
 }
 
 /// Gráfico de área. Sem `range`, a escala se ajusta aos dados.
@@ -122,9 +103,11 @@ pub fn sparkline(
 
 /// Barra de uso com o texto à direita.
 pub fn usage_bar(ui: &mut Ui, fraction: f64, label: String) {
+    // O texto escuro do tema claro precisa de um fundo mais suave.
+    let strength = if ui.visuals().dark_mode { 0.6 } else { 0.3 };
     ui.add(
         egui::ProgressBar::new(fraction.clamp(0.0, 1.0) as f32)
             .text(label)
-            .fill(accent(ui).gamma_multiply(0.6)),
+            .fill(accent(ui).gamma_multiply(strength)),
     );
 }

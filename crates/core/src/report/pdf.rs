@@ -1,18 +1,19 @@
 //! Desenho do relatório em PDF A4.
 //!
-//! Usa a Helvetica, que todo leitor de PDF já tem, com a codificação WinAnsi, que cobre o
-//! português. Assim não é preciso embutir fontes, e o texto continua pesquisável.
+//! Usa a Helvetica, que todo leitor de PDF já tem, com a codificação WinAnsi, que cobre os
+//! quatro idiomas. Assim não é preciso embutir fontes, e o texto continua pesquisável.
 
 use pdf_writer::{Content, Finish, Name, Pdf, Rect, Ref, Str, TextStr};
 
 use super::{Document, Field, GENERATOR, Section, Table};
+use crate::i18n::Language;
 
 const PAGE: (f32, f32) = (595.0, 842.0);
 const MARGIN: f32 = 42.0;
 const WIDTH: f32 = PAGE.0 - 2.0 * MARGIN;
 /// Abaixo disto fica o rodapé.
 const BOTTOM: f32 = 56.0;
-const LABEL_WIDTH: f32 = 88.0;
+const MIN_LABEL: f32 = 88.0;
 const GAP: f32 = 16.0;
 const BODY: f32 = 9.0;
 const LINE: f32 = 12.5;
@@ -50,6 +51,8 @@ fn encode(c: char) -> u8 {
     match c {
         ' '..='~' | '\u{A0}'..='\u{FF}' => c as u8,
         '…' => 0x85,
+        'Œ' => 0x8C,
+        'œ' => 0x9C,
         '‘' => 0x91,
         '’' => 0x92,
         '“' => 0x93,
@@ -58,6 +61,12 @@ fn encode(c: char) -> u8 {
         '—' => 0x97,
         _ => b'?',
     }
+}
+
+/// Se o caractere existe na codificação.
+#[cfg(test)]
+pub(crate) fn supports(c: char) -> bool {
+    c == '?' || encode(c) != b'?'
 }
 
 /// Letra sem acento, que tem a mesma largura da acentuada na Helvetica.
@@ -87,7 +96,15 @@ fn base_letter(c: char) -> char {
 
 fn width(text: &str, font: Font, size: f32) -> f32 {
     let table = if font == Font::Bold { &BOLD } else { &REGULAR };
-    let units: u32 = text.chars().map(|c| u32::from(table[base_letter(c) as usize - 0x20])).sum();
+    let units: u32 = text
+        .chars()
+        .map(|c| match c {
+            'ß' => 611,
+            'œ' => 944,
+            'Œ' => 1000,
+            _ => u32::from(table[base_letter(c) as usize - 0x20]),
+        })
+        .sum();
     units as f32 * size / 1000.0
 }
 
@@ -172,7 +189,7 @@ impl Canvas {
             self.table(table);
         }
         for (labels, reason) in s.missing() {
-            self.paragraph(&format!("N/A em {labels}: {reason}."), 7.5, MUTED);
+            self.paragraph(&t!("N/A em {0}: {1}.", labels, reason.to_owned()).to_string(), 7.5, MUTED);
         }
         for note in &s.notes {
             self.paragraph(note, BODY, INK);
@@ -182,22 +199,25 @@ impl Canvas {
     /// Dois campos por linha quando ambos cabem; valores longos ocupam a largura toda.
     fn fields(&mut self, fields: &[Field]) {
         let half = (WIDTH - GAP) / 2.0;
-        let fits = |f: &Field| width(value_of(f), Font::Bold, BODY) <= half - LABEL_WIDTH;
+        // Há rótulos mais longos em alguns idiomas.
+        let label =
+            fields.iter().map(|f| width(&f.label, Font::Regular, BODY) + 8.0).fold(MIN_LABEL, f32::max);
+        let fits = |f: &Field| width(value_of(f), Font::Bold, BODY) <= half - label;
         let mut i = 0;
         while i < fields.len() {
             let pair = fits(&fields[i]) && fields.get(i + 1).is_some_and(fits);
             if pair {
                 self.reserve(LINE);
                 self.y -= LINE;
-                self.field_line(MARGIN, &fields[i], value_of(&fields[i]), true);
-                self.field_line(MARGIN + half + GAP, &fields[i + 1], value_of(&fields[i + 1]), true);
+                self.field_line(MARGIN, label, &fields[i], value_of(&fields[i]), true);
+                self.field_line(MARGIN + half + GAP, label, &fields[i + 1], value_of(&fields[i + 1]), true);
                 i += 2;
             } else {
-                let lines = wrap(value_of(&fields[i]), Font::Bold, BODY, WIDTH - LABEL_WIDTH);
+                let lines = wrap(value_of(&fields[i]), Font::Bold, BODY, WIDTH - label);
                 for (n, line) in lines.iter().enumerate() {
                     self.reserve(LINE);
                     self.y -= LINE;
-                    self.field_line(MARGIN, &fields[i], line, n == 0);
+                    self.field_line(MARGIN, label, &fields[i], line, n == 0);
                 }
                 i += 1;
             }
@@ -205,13 +225,13 @@ impl Canvas {
         self.y -= 4.0;
     }
 
-    fn field_line(&mut self, x: f32, f: &Field, value: &str, with_label: bool) {
+    fn field_line(&mut self, x: f32, label: f32, f: &Field, value: &str, with_label: bool) {
         let y = self.y;
         if with_label {
             self.text(x, y, &f.label, Font::Regular, BODY, MUTED);
         }
         let (font, color) = if f.value.is_ok() { (Font::Bold, INK) } else { (Font::Regular, MUTED) };
-        self.text(x + LABEL_WIDTH, y, value, font, BODY, color);
+        self.text(x + label, y, value, font, BODY, color);
     }
 
     fn table(&mut self, t: &Table) {
@@ -308,14 +328,18 @@ pub fn to_pdf(doc: &Document) -> Vec<u8> {
     let count = canvas.pages.len();
 
     let mut pdf = Pdf::new();
-    pdf.catalog(catalog).pages(tree).lang(TextStr("pt-BR"));
+    pdf.catalog(catalog).pages(tree).lang(TextStr(if doc.language == Language::Portuguese {
+        "pt-BR"
+    } else {
+        doc.language.code()
+    }));
     pdf.pages(tree).kids((0..count).map(page_ref)).count(count as i32);
     for (id, name) in [(regular, &b"Helvetica"[..]), (bold, b"Helvetica-Bold")] {
         pdf.type1_font(id).base_font(Name(name)).encoding_predefined(Name(b"WinAnsiEncoding"));
     }
     pdf.document_info(info).title(TextStr(&doc.title)).producer(TextStr(GENERATOR));
     for (i, mut content) in canvas.pages.into_iter().enumerate() {
-        let number = format!("Página {} de {count}", i + 1);
+        let number = t!("Página {0} de {1}", i + 1, count).render(doc.language);
         let x = PAGE.0 - MARGIN - width(&number, Font::Regular, 8.0);
         draw_text(&mut content, MARGIN, 32.0, GENERATOR, Font::Regular, 8.0, MUTED);
         draw_text(&mut content, x, 32.0, &number, Font::Regular, 8.0, MUTED);
@@ -344,8 +368,8 @@ mod tests {
     }
 
     #[test]
-    fn portuguese_is_encodable() {
-        for c in "áàâãçéêíóôõúüÁÇÉÕ°×÷–".chars() {
+    fn accents_are_encodable() {
+        for c in "áàâãçéêíóôõúüÁÇÉÕ°×÷–œŒßÄÖÜ".chars() {
             assert_ne!(encode(c), b'?', "{c}");
         }
         // Fora da codificação: não pode entrar em pânico.
@@ -362,7 +386,12 @@ mod tests {
         };
         let section =
             Section { title: "T".into(), fields: vec![], tables: vec![table], notes: vec!["nota".into()] };
-        let doc = Document { title: "R".into(), subtitle: "s".into(), sections: vec![section] };
+        let doc = Document {
+            language: Language::Portuguese,
+            title: "R".into(),
+            subtitle: "s".into(),
+            sections: vec![section],
+        };
         let pdf = to_pdf(&doc);
         assert!(pdf.starts_with(b"%PDF-"));
         let text = String::from_utf8_lossy(&pdf);

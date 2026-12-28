@@ -1,71 +1,85 @@
 mod app;
 mod export;
+mod help;
 mod screenshots;
+mod settings;
+mod system_theme;
 mod tabs;
 mod widgets;
 
 use std::{path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
-use corez_core::{SysRoot, bench, collect_once, report};
+use corez_core::{
+    SysRoot, bench, collect_once,
+    i18n::{self, Language, language, tr},
+    report, t,
+};
 use eframe::egui;
 
-use crate::export::Format;
-
-const HELP: &str = "\
-CoreZ: inspeção e telemetria de hardware para Linux
-
-Uso: corez [opções]
-
-Sem opções, abre a interface gráfica.
-
-  --report ARQUIVO     Salva o relatório em ARQUIVO (.json ou .pdf) e sai; use - para
-                       imprimir o JSON no terminal
-  --bench              Roda o benchmark de CPU (sozinho ou junto com --report)
-  --screenshots DIR    Salva uma imagem de cada aba em DIR e sai
-  -h, --help           Mostra esta ajuda
-  -V, --version        Mostra a versão";
+use crate::{
+    export::Format,
+    settings::{Settings, Theme},
+};
 
 #[derive(Default)]
 struct Args {
+    help: bool,
+    version: bool,
     report: Option<PathBuf>,
     bench: bool,
     screenshots: Option<PathBuf>,
 }
 
-fn parse_args() -> Result<Option<Args>> {
+/// `--lang` e `--theme` alteram `settings` sem gravar o arquivo.
+fn parse_args(settings: &mut Settings) -> Result<Args> {
     let mut args = Args::default();
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
-            "-h" | "--help" => {
-                println!("{HELP}");
-                return Ok(None);
-            }
-            "-V" | "--version" => {
-                println!("corez {}", env!("CARGO_PKG_VERSION"));
-                return Ok(None);
-            }
+            "-h" | "--help" => args.help = true,
+            "-V" | "--version" => args.version = true,
             "--bench" => args.bench = true,
             "--report" => {
-                let path = PathBuf::from(it.next().context("--report precisa de um arquivo .json ou .pdf")?);
-                let known = path.extension().is_some_and(|e| e == "json" || e == "pdf");
-                if !known && path.as_os_str() != "-" {
-                    bail!("--report precisa de um arquivo .json ou .pdf");
-                }
-                args.report = Some(path);
+                let known = |p: &PathBuf| {
+                    p.as_os_str() == "-" || p.extension().is_some_and(|e| e == "json" || e == "pdf")
+                };
+                let path = it.next().map(PathBuf::from).filter(known);
+                args.report = Some(path.context(tr("--report precisa de um arquivo .json ou .pdf"))?);
             }
             "--screenshots" => {
-                args.screenshots = Some(it.next().context("--screenshots precisa de um diretório")?.into());
+                args.screenshots =
+                    Some(it.next().context(tr("--screenshots precisa de um diretório"))?.into());
             }
-            other => bail!("opção desconhecida: {other}\n\n{HELP}"),
+            "--lang" => {
+                let language = it.next().and_then(|l| Language::parse(&l));
+                settings.language = Some(language.context(tr("--lang precisa de pt, en, fr ou de"))?);
+                i18n::set_language(settings.language());
+            }
+            "--theme" => {
+                let theme = it.next().and_then(|t| Theme::parse(&t));
+                settings.theme = theme.context(tr("--theme precisa de system, light ou dark"))?;
+            }
+            other => {
+                bail!("{}\n\n{}", t!("opção desconhecida: {0}", other.to_owned()), help::text(language()))
+            }
         }
     }
-    Ok(Some(args))
+    Ok(args)
 }
 
 fn main() -> Result<()> {
-    let Some(args) = parse_args()? else { return Ok(()) };
+    let mut settings = Settings::load(settings::path().as_deref());
+    i18n::set_language(settings.language());
+    let args = parse_args(&mut settings)?;
+    if args.help {
+        println!("{}", help::text(language()));
+        return Ok(());
+    }
+    if args.version {
+        println!("corez {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     if args.report.is_some() || args.bench {
         return headless(&args);
     }
@@ -80,14 +94,16 @@ fn main() -> Result<()> {
     eframe::run_native(
         "corez",
         options,
-        Box::new(move |cc| Ok(Box::new(app::App::new(&cc.egui_ctx, args.screenshots)?))),
+        Box::new(move |cc| {
+            Ok(Box::new(app::App::new(&cc.egui_ctx, settings, settings::path(), args.screenshots)?))
+        }),
     )
-    .map_err(|e| anyhow::anyhow!("não foi possível abrir a janela: {e}"))
+    .map_err(|e| anyhow::anyhow!("{}", t!("não foi possível abrir a janela: {0}", e.to_string())))
 }
 
 fn headless(args: &Args) -> Result<()> {
     let result = if args.bench {
-        eprintln!("Benchmark em andamento, cerca de {} s...", 2 * tabs::bench::PHASE.as_secs());
+        eprintln!("{}", t!("Benchmark em andamento, cerca de {0} s...", 2 * tabs::bench::PHASE.as_secs()));
         Some(bench::run(tabs::bench::PHASE, &bench::Control::default())?)
     } else {
         None
@@ -105,6 +121,6 @@ fn headless(args: &Args) -> Result<()> {
     }
     let format = if path.extension().is_some_and(|e| e == "pdf") { Format::Pdf } else { Format::Json };
     export::write_new(path, format, &snapshot, result.as_ref())?;
-    println!("Relatório salvo em {}", path.display());
+    println!("{}", t!("Relatório salvo em {0}", path.display().to_string()));
     Ok(())
 }

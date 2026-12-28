@@ -1,69 +1,75 @@
-use corez_core::{Snapshot, cpu::cache_summary, sensors::HISTORY_LEN};
+use corez_core::{
+    Snapshot,
+    cpu::cache_summary,
+    format::{mhz, multiplier, percent, watts},
+    i18n::tr,
+    sensors::HISTORY_LEN,
+};
 use eframe::egui::{RichText, Ui, vec2};
 
 use super::State;
-use crate::widgets::{field, field_text, fields, mhz, percent, section, sparkline, text, watts};
+use crate::widgets::{field, field_text, fields, section, sparkline, text};
 
 pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut State) {
     let c = &s.info.cpu;
-    section(ui, "Processador", |ui| {
+    section(ui, tr("Processador"), |ui| {
         ui.label(RichText::new(&c.name).size(17.0).strong());
         ui.add_space(4.0);
         ui.columns(2, |col| {
             fields(&mut col[0], "cpu-id", |ui| {
-                field_text(ui, "Codinome", &c.codename);
-                field_text(ui, "Litografia", &c.lithography);
-                text(ui, "Arquitetura", &c.architecture);
-                field_text(ui, "Nível", &c.x86_level);
-                text(ui, "Cores / Threads", format!("{} / {}", c.cores, c.threads));
+                field_text(ui, tr("Codinome"), &c.codename);
+                field_text(ui, tr("Litografia"), &c.lithography);
+                text(ui, tr("Arquitetura"), &c.architecture);
+                field_text(ui, tr("Nível"), &c.x86_level);
+                text(ui, tr("Cores / Threads"), format!("{} / {}", c.cores, c.threads));
                 if c.sockets > 1 {
                     text(ui, "Sockets", c.sockets.to_string());
                 }
             });
             fields(&mut col[1], "cpu-rev", |ui| {
-                field(ui, "Family", &c.family, |v| format!("{v} (0x{v:X})"));
-                field(ui, "Model", &c.model, |v| format!("{v} (0x{v:X})"));
+                field(ui, tr("Family"), &c.family, |v| format!("{v} (0x{v:X})"));
+                field(ui, tr("Model"), &c.model, |v| format!("{v} (0x{v:X})"));
                 field(ui, "Stepping", &c.stepping, u32::to_string);
                 field_text(ui, "Microcode", &c.microcode);
                 field(ui, "TDP", &c.tdp_w, watts);
-                field(ui, "Limite PL1", &c.power_limit_long_w, watts);
-                field(ui, "Limite PL2", &c.power_limit_short_w, watts);
+                field(ui, tr("Limite PL1"), &c.power_limit_long_w, watts);
+                field(ui, tr("Limite PL2"), &c.power_limit_short_w, watts);
             });
         });
         ui.add_space(4.0);
-        ui.label(RichText::new("Instruções").weak());
+        ui.label(RichText::new(tr("Instruções")).weak());
         ui.label(c.instructions.join(", "));
     });
 
     ui.columns(2, |col| {
-        section(&mut col[0], "Clocks", |ui| {
+        section(&mut col[0], tr("Clocks"), |ui| {
             fields(ui, "cpu-clock", |ui| {
-                field(ui, "Core mais rápido", &s.cpu.fastest_mhz, mhz);
-                field(ui, "Multiplicador", &s.cpu.multiplier, |v| format!("x{v:.1}"));
+                field(ui, tr("Core mais rápido"), &s.cpu.fastest_mhz, mhz);
+                field(ui, tr("Multiplicador"), &s.cpu.multiplier, multiplier);
                 field(ui, "Bus", &c.bus_mhz, mhz);
-                field(ui, "Base", &c.base_mhz, mhz);
-                field(ui, "Mínimo", &c.min_mhz, mhz);
-                field(ui, "Máximo", &c.max_mhz, mhz);
+                field(ui, tr("Base"), &c.base_mhz, mhz);
+                field(ui, tr("Mínimo"), &c.min_mhz, mhz);
+                field(ui, tr("Máximo"), &c.max_mhz, mhz);
             });
         });
-        section(&mut col[1], "Cache e energia", |ui| {
+        section(&mut col[1], tr("Cache e energia"), |ui| {
             fields(ui, "cpu-cache", |ui| {
                 for cache in &c.caches {
                     text(ui, &cache.label(), cache_summary(cache));
                 }
-                field_text(ui, "Driver de clock", &c.scaling_driver);
-                field_text(ui, "Governor", &s.cpu.governor);
-                field_text(ui, "Preferência", &s.cpu.energy_preference);
+                field_text(ui, tr("Driver de clock"), &c.scaling_driver);
+                field_text(ui, tr("Governor"), &s.cpu.governor);
+                field_text(ui, tr("Preferência"), &s.cpu.energy_preference);
             });
         });
     });
 
-    section(ui, "Tempo real por thread", |ui| {
+    section(ui, tr("Tempo real por thread"), |ui| {
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut state.show_clock, false, "Uso");
-            ui.selectable_value(&mut state.show_clock, true, "Clock");
+            ui.selectable_value(&mut state.show_clock, false, tr("Uso"));
+            ui.selectable_value(&mut state.show_clock, true, tr("Clock"));
             ui.separator();
-            ui.weak("Uso total");
+            ui.weak(tr("Uso total"));
             crate::widgets::metric(ui, &s.cpu.load_percent, percent);
         });
         let (suffix, range) = if state.show_clock {

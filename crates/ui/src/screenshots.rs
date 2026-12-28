@@ -58,7 +58,7 @@ impl Screenshots {
 
     fn save(&self, img: &egui::ColorImage) -> Result<()> {
         std::fs::create_dir_all(&self.dir)?;
-        let name = format!("{}-{}.png", self.next + 1, self.tab().label().to_lowercase());
+        let name = format!("{}-{}.png", self.next + 1, self.tab().id());
         let path = self.dir.join(name);
         image::save_buffer(
             &path,
@@ -67,6 +67,6 @@ impl Screenshots {
             img.height() as u32,
             image::ExtendedColorType::Rgba8,
         )
-        .with_context(|| format!("não foi possível salvar {}", path.display()))
+        .with_context(|| corez_core::t!("não foi possível gravar {0}", path.display().to_string()))
     }
 }

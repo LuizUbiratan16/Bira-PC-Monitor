@@ -2,19 +2,32 @@
 
 Inspeção e telemetria de hardware para Linux (X11 e Wayland), reunindo as funções do CPU-Z e do GPU-Z em uma interface só. Lê direto do kernel e dos drivers, roda sem root e não simula dados: o que não puder ser lido aparece como **N/A**, com o motivo no tooltip.
 
+A [documentação detalhada](docs/DOCUMENTACAO.md) explica o que foi feito, como cada parte funciona e o que foi testado.
+
 ![Aba CPU](docs/1-cpu.png)
 
 | Aba | Conteúdo |
 |---|---|
 | CPU | Identificação, codinome, TDP e limites, clocks, multiplicador, instruções, gráfico de uso e clock por thread |
 | Caches | L1d, L1i, L2 e L3 com tamanho, associatividade, conjuntos, linha e compartilhamento |
-| Mainboard | Placa, BIOS/UEFI, chipset, host bridge, Secure Boot |
-| Memory | Tipo, capacidade, canais, slots, velocidade, uso em tempo real |
+| Placa-mãe | Placa, BIOS/UEFI, chipset, host bridge, Secure Boot |
+| Memória | Tipo, capacidade, canais, slots, velocidade, uso em tempo real |
 | SPD | Módulo, fabricante, CRC e tabela de timings JEDEC (DDR3, DDR4 e DDR5) |
-| Graphics | Seletor de GPU, PCI, driver, VBIOS, APIs, VRAM, clocks, temperatura, ventoinha, potência, uso |
-| Sensors | Todas as leituras com mínimo, atual, máximo, média e histórico |
-| Bench | Teste de CPU single e multi-thread |
-| Report | Relatório com os dados de todas as abas, exportável em PDF e JSON |
+| Gráficos | Seletor de GPU, PCI, driver, VBIOS, APIs, VRAM, clocks, temperatura, ventoinha, potência, uso |
+| Sensores | Todas as leituras com mínimo, atual, máximo, média e histórico |
+| Benchmark | Teste de CPU single e multi-thread |
+| Relatório | Relatório com os dados de todas as abas, exportável em PDF e JSON |
+
+## Temas e idiomas
+
+O botão **Configurações** troca o tema (claro, escuro ou padrão do sistema) e o idioma (português, inglês, francês, alemão ou padrão do sistema). A troca vale na hora, e a escolha fica em `~/.config/corez/config.json`.
+
+![Tema claro](docs/tema-claro.png)
+
+- O tema do sistema vem do portal XDG (`org.freedesktop.appearance`), e o CoreZ acompanha as mudanças enquanto está aberto. Sem o portal ou o `gdbus`, usa o escuro.
+- O idioma do sistema vem de `LC_ALL`, `LC_MESSAGES` ou `LANG`. Outros idiomas caem no inglês.
+- O relatório em PDF, os motivos de N/A e a linha de comando seguem o idioma escolhido. No JSON, só rótulos e motivos mudam; as chaves e os números são sempre iguais.
+- Nomes vindos do hardware ou do kernel, como `Package id 0`, não são traduzidos.
 
 ## Build
 
@@ -45,7 +58,8 @@ Nenhuma biblioteca C precisa de cabeçalhos na compilação; tudo abaixo é carr
 | `hwdata` / `pci.ids` | Nomes de chipset e GPU | Não, mostra os IDs |
 | `vulkan-icd-loader` / `libvulkan1` | Versão do Vulkan e VRAM | Não |
 | `nvidia-utils` / driver proprietário | Métricas NVIDIA (NVML ou `nvidia-smi`) | Não |
-| `polkit` | Botão "Autorizar leitura única" da aba Memory | Não |
+| `glib2` / `libglib2.0-bin` | Tema do sistema (`gdbus`) | Não, usa o tema escuro |
+| `polkit` | Botão "Autorizar leitura única" da aba Memória | Não |
 
 O `libudev` não é necessário: a enumeração é feita pelo sysfs.
 
@@ -63,6 +77,8 @@ cargo build --release --no-default-features
 corez --report ARQUIVO       Salva o relatório em .pdf ou .json, sem abrir janela (- imprime o JSON)
 corez --bench                Benchmark, sozinho ou com --report
 corez --screenshots DIR      Imagem de cada aba
+corez --lang pt|en|fr|de     Idioma, só nesta execução
+corez --theme TEMA           system, light ou dark, só nesta execução
 ```
 
 ## Permissões
@@ -71,7 +87,7 @@ O CoreZ nunca roda como root. Três grupos de dados são restritos pelo kernel:
 
 | Dado | Restrição | Como liberar |
 |---|---|---|
-| Slots, canais, velocidade configurada | `/sys/firmware/dmi/tables/DMI` só para root | Botão na aba Memory, que pede a senha e lê uma vez |
+| Slots, canais, velocidade configurada | `/sys/firmware/dmi/tables/DMI` só para root | Botão na aba Memória, que pede a senha e lê uma vez |
 | Potência do processador | `/sys/class/powercap/*/energy_uj` só para root | Regra abaixo |
 | SPD | O módulo do kernel precisa estar carregado | `sudo modprobe ee1004` (DDR4), `spd5118` (DDR5) ou `at24` (DDR3) |
 
@@ -91,6 +107,8 @@ Números de série e UUIDs nunca são guardados, mostrados ou exportados.
 Cargo.toml              Workspace e versões das dependências
 crates/core             Backend, sem dependência de UI
   src/metric.rs         Metric<T>: valor, ou o motivo de não haver
+  src/i18n.rs           Idiomas: Text, t!() e o catálogo em i18n/catalog.rs
+  src/format.rs         Valores com unidade no formato do idioma
   src/snapshot.rs       Trait Collector, Live, StaticInfo, Snapshot
   src/monitor.rs        Thread de coleta, comandos e canal
   src/cpu.rs            cpuinfo, topologia, caches, cpufreq, /proc/stat
@@ -117,6 +135,7 @@ Uma thread dedicada roda os coletores e publica um `Arc<Snapshot>` em um canal l
 - **Sem chamar `sensors`.** O lm-sensors lê o mesmo `/sys/class/hwmon`. Os ajustes de `/etc/sensors.d` não são aplicados.
 - **Sensores lentos à parte.** Alguns firmwares levam centenas de ms por leitura (o `hp-wmi` gasta cerca de 200 ms por ventoinha). Canais assim são lidos em outra thread, a cada 10 s.
 - **PDF gerado sem programas externos.** O `pdf-writer` escreve o arquivo com a Helvetica padrão dos leitores. Caracteres fora do alfabeto latino saem como "?" no PDF; no JSON ficam intactos.
+- **Traduções no próprio binário.** O texto em português é a chave do catálogo, e um teste falha se alguma mensagem do código ficar sem tradução. O core guarda a mensagem e os argumentos, não o texto pronto, então até os motivos de N/A já coletados mudam de idioma.
 - **GPUs suspensas não são acordadas** para serem medidas.
 
 ## Benchmark

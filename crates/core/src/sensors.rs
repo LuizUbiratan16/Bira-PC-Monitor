@@ -12,6 +12,7 @@ use serde::Serialize;
 
 use crate::{
     CollectError, Collector, Live, Metric, Result, SysRoot,
+    i18n::{Text, number},
     sysfs::{file_name, link_name, list, read, read_num},
 };
 
@@ -50,7 +51,7 @@ impl Kind {
     }
 
     pub fn format(self, value: f64) -> String {
-        format!("{value:.*} {}", self.decimals(), self.unit())
+        format!("{} {}", number(value, self.decimals()), self.unit())
     }
 }
 
@@ -58,8 +59,8 @@ impl Kind {
 #[derive(Debug, Clone)]
 pub struct Reading {
     pub id: String,
-    pub group: String,
-    pub label: String,
+    pub group: Text,
+    pub label: Text,
     pub kind: Kind,
     pub value: Metric<f64>,
 }
@@ -67,8 +68,8 @@ pub struct Reading {
 impl Reading {
     pub fn new(
         id: impl Into<String>,
-        group: impl Into<String>,
-        label: impl Into<String>,
+        group: impl Into<Text>,
+        label: impl Into<Text>,
         kind: Kind,
         value: Metric<f64>,
     ) -> Self {
@@ -80,8 +81,8 @@ impl Reading {
 #[derive(Debug, Clone, Serialize)]
 pub struct SensorRow {
     pub id: String,
-    pub group: String,
-    pub label: String,
+    pub group: Text,
+    pub label: Text,
     pub kind: Kind,
     pub unit: &'static str,
     pub current: Metric<f64>,
@@ -155,8 +156,8 @@ impl Tracker {
 #[derive(Debug, Clone)]
 pub struct Channel {
     pub id: String,
-    pub group: String,
-    pub label: String,
+    pub group: Text,
+    pub label: Text,
     pub kind: Kind,
     path: PathBuf,
     device: PathBuf,
@@ -166,7 +167,7 @@ impl Channel {
     pub fn read(&self) -> Metric<f64> {
         // Ler um dispositivo suspenso poderia ligá-lo só para medir.
         if is_suspended(&self.device) {
-            return Metric::na("dispositivo suspenso para economizar energia; a leitura o acordaria");
+            return Metric::na(t!("dispositivo suspenso para economizar energia; a leitura o acordaria"));
         }
         Metric::from(read_num::<f64>(&self.path)).map(|raw| raw * scale(self.kind))
     }
@@ -225,11 +226,11 @@ pub fn hwmon_channels(dir: &std::path::Path) -> Vec<Channel> {
     // Distingue chips iguais, como dois NVMe. O número do hwmon muda entre boots.
     let instance = link_name(&device_link).unwrap_or_else(|| file_name(dir));
     let title = chip_title(&name);
-    let group = if ["nvme", "drivetemp", "spd5118", "jc42"].contains(&name.as_str()) {
+    let group = Text::raw(if ["nvme", "drivetemp", "spd5118", "jc42"].contains(&name.as_str()) {
         format!("{title} ({instance})")
     } else {
         title.to_owned()
-    };
+    });
     let files = list(dir);
     let mut channels: Vec<Channel> = Vec::new();
     for path in &files {
@@ -243,6 +244,7 @@ pub fn hwmon_channels(dir: &std::path::Path) -> Vec<Channel> {
         let label = read(&dir.join(format!("{stem}_label")))
             .ok()
             .filter(|l| !l.is_empty())
+            .map(Text::from)
             .unwrap_or_else(|| default_label(kind, stem));
         channels.push(Channel {
             id,
@@ -256,19 +258,18 @@ pub fn hwmon_channels(dir: &std::path::Path) -> Vec<Channel> {
     channels
 }
 
-fn default_label(kind: Kind, stem: &str) -> String {
-    let number = stem.trim_start_matches(|c: char| !c.is_ascii_digit());
-    let name = match kind {
-        Kind::Temperature => "Temperatura",
-        Kind::Power => "Potência",
-        Kind::Voltage => "Tensão",
-        Kind::Current => "Corrente",
-        Kind::Fan => "Ventoinha",
-        Kind::FanDuty => "PWM",
-        Kind::Clock => "Clock",
-        Kind::Load => "Uso",
-    };
-    format!("{name} {number}")
+fn default_label(kind: Kind, stem: &str) -> Text {
+    let number = stem.trim_start_matches(|c: char| !c.is_ascii_digit()).to_owned();
+    match kind {
+        Kind::Temperature => t!("Temperatura {0}", number),
+        Kind::Power => t!("Potência {0}", number),
+        Kind::Voltage => t!("Tensão {0}", number),
+        Kind::Current => t!("Corrente {0}", number),
+        Kind::Fan => t!("Ventoinha {0}", number),
+        Kind::FanDuty => Text::raw(format!("PWM {number}")),
+        Kind::Clock => t!("Clock {0}", number),
+        Kind::Load => t!("Uso {0}", number),
+    }
 }
 
 pub fn discover_hwmon(root: &SysRoot) -> Vec<Channel> {
@@ -338,8 +339,8 @@ impl SlowChannels {
             return match value.value {
                 Some(v) => Metric::noted(
                     v,
-                    format!(
-                        "atualizado a cada {} s, porque o firmware leva {} ms para responder",
+                    t!(
+                        "atualizado a cada {0} s, porque o firmware leva {1} ms para responder",
                         Self::INTERVAL.as_secs(),
                         took.as_millis()
                     ),
@@ -373,8 +374,8 @@ impl HwmonCollector {
 }
 
 impl Collector for HwmonCollector {
-    fn name(&self) -> &'static str {
-        "Sensores (hwmon)"
+    fn name(&self) -> Text {
+        t!("Sensores (hwmon)")
     }
 
     fn collect(&mut self, now: Instant, out: &mut Live) -> Result<()> {
@@ -383,9 +384,9 @@ impl Collector for HwmonCollector {
             self.discovered = Some(now);
         }
         if self.channels.is_empty() {
-            return Err(CollectError::Unsupported(
-                "nenhum sensor em /sys/class/hwmon (comum em máquinas virtuais)".into(),
-            ));
+            return Err(CollectError::Unsupported(t!(
+                "nenhum sensor em /sys/class/hwmon (comum em máquinas virtuais)"
+            )));
         }
         self.slow.refresh(now, &self.channels);
         for c in &self.channels {
@@ -398,7 +399,7 @@ impl Collector for HwmonCollector {
 
 struct RaplDomain {
     id: String,
-    label: String,
+    label: Text,
     energy: PathBuf,
     range_uj: u64,
     previous: Option<(Instant, u64)>,
@@ -417,11 +418,14 @@ impl RaplCollector {
             .filter_map(|dir| {
                 let name = read(&dir.join("name")).ok()?;
                 let label = match name.as_str() {
-                    "core" => "Cores".to_owned(),
-                    "uncore" => "Uncore (iGPU)".to_owned(),
-                    "dram" => "DRAM".to_owned(),
-                    "psys" => "Plataforma".to_owned(),
-                    other => other.replace("package-", "Pacote "),
+                    "core" => t!("Cores"),
+                    "uncore" => Text::raw("Uncore (iGPU)"),
+                    "dram" => Text::raw("DRAM"),
+                    "psys" => t!("Plataforma"),
+                    other => match other.strip_prefix("package-") {
+                        Some(n) => t!("Pacote {0}", n.to_owned()),
+                        None => Text::raw(other),
+                    },
                 };
                 Some(RaplDomain {
                     id: format!("rapl.{}", file_name(&dir).trim_start_matches("intel-rapl:")),
@@ -447,8 +451,8 @@ pub fn energy_to_watts(before_uj: u64, after_uj: u64, range_uj: u64, elapsed: Du
 }
 
 impl Collector for RaplCollector {
-    fn name(&self) -> &'static str {
-        "Potência (RAPL)"
+    fn name(&self) -> Text {
+        t!("Potência (RAPL)")
     }
 
     fn collect(&mut self, _now: Instant, out: &mut Live) -> Result<()> {
@@ -460,16 +464,17 @@ impl Collector for RaplCollector {
                         energy_to_watts(before, energy, d.range_uj, now.duration_since(t))
                     });
                     d.previous = Some((now, energy));
-                    Metric::from_option(watts, "aguardando a segunda amostra do contador de energia")
+                    Metric::from_option(watts, t!("aguardando a segunda amostra do contador de energia"))
                 }
-                Err(e) if e.is_permission() => Metric::na(format!(
-                    "{e}. O kernel restringe este contador por causa do ataque PLATYPUS; o README explica como liberar"
+                Err(e) if e.is_permission() => Metric::na(t!(
+                    "{0}. O kernel restringe este contador por causa do ataque PLATYPUS; o README explica como liberar",
+                    &e
                 )),
-                Err(e) => Metric::na(e.to_string()),
+                Err(e) => Metric::na(e),
             };
             out.readings.push(Reading::new(
                 d.id.clone(),
-                "Potência (RAPL)",
+                t!("Potência (RAPL)"),
                 d.label.clone(),
                 Kind::Power,
                 value,
@@ -510,9 +515,9 @@ mod tests {
         }
         let channels = discover_hwmon(&SysRoot::new(tmp.path()));
         let read: Vec<_> =
-            channels.iter().map(|c| (c.label.as_str(), c.kind, c.read().value.map(f64::round))).collect();
+            channels.iter().map(|c| (c.label.to_string(), c.kind, c.read().value.map(f64::round))).collect();
         assert_eq!(
-            read,
+            read.iter().map(|(l, k, v)| (l.as_str(), *k, *v)).collect::<Vec<_>>(),
             [
                 ("Package id 0", Kind::Temperature, Some(58.0)),
                 ("Ventoinha 1", Kind::Fan, Some(2100.0)),
@@ -539,7 +544,7 @@ mod tests {
         slow.refresh(start, &channels);
         let cached = slow.read(start, &channels[0]);
         assert_eq!(cached.value, Some(100.0));
-        assert!(cached.note.unwrap().contains("200 ms"));
+        assert!(cached.note.unwrap().to_string().contains("200 ms"));
 
         let later = start + SlowChannels::INTERVAL;
         slow.refresh(later, &channels);
@@ -560,11 +565,12 @@ mod tests {
     #[test]
     fn tracker_keeps_extremes_and_survives_gaps() {
         let mut t = Tracker::default();
-        let mut push =
-            |v: Metric<f64>| t.update(vec![Reading::new("a", "g", "l", Kind::Temperature, v)]).remove(0);
+        let mut push = |v: Metric<f64>| {
+            t.update(vec![Reading::new("a", Text::raw("g"), Text::raw("l"), Kind::Temperature, v)]).remove(0)
+        };
         push(Metric::ok(50.0));
         push(Metric::ok(70.0));
-        let row = push(Metric::na("sumiu"));
+        let row = push(Metric::na(Text::raw("sumiu")));
         assert_eq!((row.min, row.max, row.average), (Some(50.0), Some(70.0), Some(60.0)));
         assert_eq!(row.current.value, None);
         for i in 0..200 {

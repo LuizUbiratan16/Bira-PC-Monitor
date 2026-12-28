@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::Result;
+use crate::{Result, i18n::Text};
 
 /// Um valor lido do hardware, ou `None` com o motivo.
 ///
@@ -9,7 +9,7 @@ use crate::Result;
 pub struct Metric<T> {
     pub value: Option<T>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
+    pub note: Option<Text>,
 }
 
 impl<T> Metric<T> {
@@ -17,15 +17,15 @@ impl<T> Metric<T> {
         Self { value: Some(value), note: None }
     }
 
-    pub fn noted(value: T, note: impl Into<String>) -> Self {
+    pub fn noted(value: T, note: impl Into<Text>) -> Self {
         Self { value: Some(value), note: Some(note.into()) }
     }
 
-    pub fn na(reason: impl Into<String>) -> Self {
+    pub fn na(reason: impl Into<Text>) -> Self {
         Self { value: None, note: Some(reason.into()) }
     }
 
-    pub fn from_option(value: Option<T>, reason: impl Into<String>) -> Self {
+    pub fn from_option(value: Option<T>, reason: impl Into<Text>) -> Self {
         match value {
             Some(v) => Self::ok(v),
             None => Self::na(reason),
@@ -48,7 +48,7 @@ impl<T> Metric<T> {
 
 impl<T> Default for Metric<T> {
     fn default() -> Self {
-        Self::na("este driver não expõe a métrica")
+        Self::na(t!("este driver não expõe a métrica"))
     }
 }
 
@@ -56,7 +56,7 @@ impl<T> From<Result<T>> for Metric<T> {
     fn from(result: Result<T>) -> Self {
         match result {
             Ok(v) => Self::ok(v),
-            Err(e) => Self::na(e.to_string()),
+            Err(e) => Self::na(e),
         }
     }
 }

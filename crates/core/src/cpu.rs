@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use crate::{
     CollectError, Collector, Live, Metric, Result, SysRoot, cpu_names,
+    i18n::{Text, number},
     sensors::{Kind, Reading},
     sysfs::{self, file_name, list, parse_cpu_list, read, read_num},
 };
@@ -144,7 +145,7 @@ pub fn parse_cpuinfo(text: &str) -> Result<ProcCpuInfo> {
         }
     }
     if info.threads == 0 {
-        return Err(CollectError::parse("/proc/cpuinfo", "nenhum processador listado"));
+        return Err(CollectError::parse("/proc/cpuinfo", t!("nenhum processador listado")));
     }
     Ok(info)
 }
@@ -292,12 +293,12 @@ fn rapl_constraint(root: &SysRoot, constraint: &str, field: &str) -> Metric<f64>
     for i in 0..4 {
         if read(&dir.join(format!("constraint_{i}_name"))).is_ok_and(|n| n == constraint) {
             return match read_num::<f64>(&dir.join(format!("constraint_{i}_{field}"))) {
-                Ok(0.0) => Metric::na("o processador informa 0 W neste campo do RAPL"),
+                Ok(0.0) => Metric::na(t!("o processador informa 0 W neste campo do RAPL")),
                 other => Metric::from(other).map(|uw| uw / 1e6),
             };
         }
     }
-    Metric::na("o RAPL (/sys/class/powercap/intel-rapl:0) não expõe este limite nesta CPU")
+    Metric::na(t!("o RAPL (/sys/class/powercap/intel-rapl:0) não expõe este limite nesta CPU"))
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
@@ -325,8 +326,8 @@ pub fn read_info(root: &SysRoot) -> Result<CpuInfo> {
         proc.model.unwrap_or(0),
         proc.stepping.unwrap_or(0),
     );
-    let unknown = "este family/model não está na tabela de codinomes do CoreZ";
-    let missing = "ausente em /proc/cpuinfo";
+    let unknown = t!("este family/model não está na tabela de codinomes do CoreZ");
+    let missing = t!("ausente em /proc/cpuinfo");
 
     // Em CPUs híbridas cada core tem limites próprios: vale o menor mínimo e o maior máximo.
     let khz = |file: &str| -> Vec<f64> {
@@ -336,18 +337,18 @@ pub fn read_info(root: &SysRoot) -> Result<CpuInfo> {
             .map(|k| k / 1000.0)
             .collect()
     };
-    let no_cpufreq = "cpufreq indisponível (comum em máquinas virtuais)";
+    let no_cpufreq = t!("cpufreq indisponível (comum em máquinas virtuais)");
     let base = khz("base_frequency").into_iter().reduce(f64::max).or(cpuid_base);
 
     Ok(CpuInfo {
         name: proc.name.clone(),
         vendor: proc.vendor.clone(),
         architecture: std::env::consts::ARCH.to_owned(),
-        codename: Metric::from_option(names.map(|n| n.0.to_owned()), unknown),
+        codename: Metric::from_option(names.map(|n| n.0.to_owned()), &unknown),
         lithography: Metric::from_option(names.map(|n| n.1.to_owned()), unknown),
-        family: Metric::from_option(proc.family, missing),
-        model: Metric::from_option(proc.model, missing),
-        stepping: Metric::from_option(proc.stepping, missing),
+        family: Metric::from_option(proc.family, &missing),
+        model: Metric::from_option(proc.model, &missing),
+        stepping: Metric::from_option(proc.stepping, &missing),
         microcode: Metric::from_option(proc.microcode, missing),
         sockets: sockets.max(1),
         cores: if cores == 0 { proc.threads } else { cores },
@@ -355,17 +356,17 @@ pub fn read_info(root: &SysRoot) -> Result<CpuInfo> {
         tdp_w: rapl_constraint(root, "long_term", "max_power_uw"),
         power_limit_long_w: rapl_constraint(root, "long_term", "power_limit_uw"),
         power_limit_short_w: rapl_constraint(root, "short_term", "power_limit_uw"),
-        base_mhz: Metric::from_option(base, "nem o cpufreq nem o CPUID 0x16 informam o clock base"),
-        min_mhz: Metric::from_option(khz("cpuinfo_min_freq").into_iter().reduce(f64::min), no_cpufreq),
+        base_mhz: Metric::from_option(base, t!("nem o cpufreq nem o CPUID 0x16 informam o clock base")),
+        min_mhz: Metric::from_option(khz("cpuinfo_min_freq").into_iter().reduce(f64::min), &no_cpufreq),
         max_mhz: Metric::from_option(khz("cpuinfo_max_freq").into_iter().reduce(f64::max), no_cpufreq),
         bus_mhz: match cpuid_bus {
-            Some(mhz) => Metric::noted(mhz, "valor nominal informado pelo CPUID 0x16, não uma medição"),
-            None => Metric::na("a CPU não informa o bus pelo CPUID 0x16; medir exigiria acesso a MSR"),
+            Some(mhz) => Metric::noted(mhz, t!("valor nominal informado pelo CPUID 0x16, não uma medição")),
+            None => Metric::na(t!("a CPU não informa o bus pelo CPUID 0x16; medir exigiria acesso a MSR")),
         },
         scaling_driver: read(&root.path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver")).into(),
         x86_level: Metric::from_option(
             x86_level(&proc.flags).map(|l| format!("x86-64-v{l}")),
-            "não se aplica a esta arquitetura",
+            t!("não se aplica a esta arquitetura"),
         ),
         instructions: instruction_sets(&proc.flags),
         caches: read_caches(root),
@@ -391,7 +392,7 @@ pub fn parse_stat(text: &str) -> Result<(CpuTimes, BTreeMap<usize, CpuTimes>)> {
         // user nice system idle iowait irq softirq steal; guest já está incluído em user.
         let v: Vec<u64> = fields.filter_map(|f| f.parse().ok()).take(8).collect();
         if v.len() < 4 {
-            return Err(CollectError::parse("/proc/stat", format!("linha curta: {line:?}")));
+            return Err(CollectError::parse("/proc/stat", t!("linha curta: {0}", format!("{line:?}"))));
         }
         let sum: u64 = v.iter().sum();
         let idle = v[3] + v.get(4).copied().unwrap_or(0);
@@ -403,16 +404,16 @@ pub fn parse_stat(text: &str) -> Result<(CpuTimes, BTreeMap<usize, CpuTimes>)> {
             Err(_) => total = Some(times),
         }
     }
-    total.map(|t| (t, cpus)).ok_or_else(|| CollectError::parse("/proc/stat", "sem a linha agregada"))
+    total.map(|t| (t, cpus)).ok_or_else(|| CollectError::parse("/proc/stat", t!("sem a linha agregada")))
 }
 
 fn load_between(before: Option<&CpuTimes>, after: &CpuTimes) -> Metric<f64> {
     let Some(before) = before else {
-        return Metric::na("aguardando a segunda amostra para calcular o uso");
+        return Metric::na(t!("aguardando a segunda amostra para calcular o uso"));
     };
     let total = after.total.saturating_sub(before.total);
     if total == 0 {
-        return Metric::na("nenhum jiffy decorrido desde a última amostra");
+        return Metric::na(t!("nenhum jiffy decorrido desde a última amostra"));
     }
     // iowait pode diminuir entre leituras; o limite evita valores fora de 0 a 100.
     let busy = after.busy.saturating_sub(before.busy).min(total);
@@ -444,8 +445,8 @@ impl CpuCollector {
                             .unwrap_or_default()
                     });
                     match table.get(&cpu) {
-                        Some(mhz) => Metric::noted(*mhz, "lido de /proc/cpuinfo"),
-                        None => Metric::na(e.to_string()),
+                        Some(mhz) => Metric::noted(*mhz, t!("lido de /proc/cpuinfo")),
+                        None => Metric::na(e),
                     }
                 }
             };
@@ -456,8 +457,8 @@ impl CpuCollector {
 }
 
 impl Collector for CpuCollector {
-    fn name(&self) -> &'static str {
-        "CPU"
+    fn name(&self) -> Text {
+        Text::raw("CPU")
     }
 
     fn collect(&mut self, _now: Instant, out: &mut Live) -> Result<()> {
@@ -466,7 +467,13 @@ impl Collector for CpuCollector {
         let previous = self.previous.as_ref();
 
         let load = load_between(previous.map(|p| &p.0), &total);
-        out.readings.push(Reading::new("cpu.load", "CPU", "Uso total", Kind::Load, load.clone()));
+        out.readings.push(Reading::new(
+            "cpu.load",
+            Text::raw("CPU"),
+            t!("Uso total"),
+            Kind::Load,
+            load.clone(),
+        ));
 
         let mut cores = Vec::with_capacity(cpus.len());
         for (cpu, times) in &cpus {
@@ -474,15 +481,15 @@ impl Collector for CpuCollector {
             let mhz = clocks.get(cpu).cloned().unwrap_or_default();
             out.readings.push(Reading::new(
                 format!("cpu.{cpu}.load"),
-                "CPU",
-                format!("Uso CPU {cpu}"),
+                Text::raw("CPU"),
+                t!("Uso CPU {0}", *cpu),
                 Kind::Load,
                 load.clone(),
             ));
             out.readings.push(Reading::new(
                 format!("cpu.{cpu}.clock"),
-                "CPU",
-                format!("Clock CPU {cpu}"),
+                Text::raw("CPU"),
+                t!("Clock CPU {0}", *cpu),
                 Kind::Clock,
                 mhz.clone(),
             ));
@@ -493,11 +500,11 @@ impl Collector for CpuCollector {
         let policy = self.root.path("/sys/devices/system/cpu/cpu0/cpufreq");
         out.cpu = CpuLive {
             load_percent: load,
-            fastest_mhz: Metric::from_option(fastest, "nenhum core informa o clock atual"),
+            fastest_mhz: Metric::from_option(fastest, t!("nenhum core informa o clock atual")),
             multiplier: match (fastest, self.bus_mhz.value) {
-                (Some(mhz), Some(bus)) => Metric::noted(mhz / bus, "clock atual ÷ bus nominal"),
-                (None, _) => Metric::na("nenhum core informa o clock atual"),
-                (_, None) => Metric::na("depende do bus, que esta CPU não informa"),
+                (Some(mhz), Some(bus)) => Metric::noted(mhz / bus, t!("clock atual ÷ bus nominal")),
+                (None, _) => Metric::na(t!("nenhum core informa o clock atual")),
+                (_, None) => Metric::na(t!("depende do bus, que esta CPU não informa")),
             },
             governor: read(&policy.join("scaling_governor")).into(),
             energy_preference: read(&policy.join("energy_performance_preference")).into(),
@@ -520,7 +527,7 @@ pub fn cache_summary(cache: &CacheInfo) -> String {
 }
 
 fn trim_float(v: f64) -> String {
-    format!("{v:.2}").trim_end_matches('0').trim_end_matches('.').to_owned()
+    number(v, 2).trim_end_matches('0').trim_end_matches(['.', ',']).to_owned()
 }
 
 /// Kernel em execução, para o relatório.

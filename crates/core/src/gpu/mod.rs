@@ -13,6 +13,7 @@ use serde::Serialize;
 
 use crate::{
     Collector, Live, Metric, Result, SysRoot,
+    i18n::Text,
     pci::{Bar, PciDevice, PciIds, parse_bars},
     sensors::{Channel, Kind, Reading, hwmon_channels, is_suspended},
     sysfs::{file_name, list, read, read_num},
@@ -40,8 +41,8 @@ pub struct GpuInfo {
     pub max_core_mhz: Metric<f64>,
     pub power_limit_w: Metric<f64>,
     pub vulkan: Metric<String>,
-    pub cuda: Metric<String>,
-    pub rocm: Metric<String>,
+    pub cuda: Metric<Text>,
+    pub rocm: Metric<Text>,
     pub opencl: Metric<String>,
     pub backend: String,
 }
@@ -66,8 +67,9 @@ pub struct GpuLive {
 
 impl GpuLive {
     /// Todas as métricas indisponíveis pelo mesmo motivo.
-    pub fn unavailable(reason: &str) -> Self {
-        let na = || Metric::na(reason);
+    pub fn unavailable(reason: impl Into<Text>) -> Self {
+        let reason = reason.into();
+        let na = || Metric::na(&reason);
         Self {
             load_percent: na(),
             memory_load_percent: na(),
@@ -81,7 +83,7 @@ impl GpuLive {
             fan_rpm: na(),
             fan_percent: na(),
             power_w: na(),
-            link_current: Metric::na(reason),
+            link_current: Metric::na(&reason),
         }
     }
 }
@@ -107,7 +109,7 @@ struct Unsupported;
 
 impl GpuProbe for Unsupported {
     fn name(&self) -> &'static str {
-        "genérico (PCI e hwmon)"
+        "PCI + hwmon"
     }
     fn sample(&mut self, _now: Instant, _live: &mut GpuLive) {}
 }
@@ -164,9 +166,9 @@ fn identify(root: &SysRoot, dev: &PciDevice, paths: &GpuPaths, ids: &PciIds) -> 
     let driver_version = match &dev.driver {
         Some(name) => match read(&root.path(&format!("/sys/module/{name}/version"))) {
             Ok(v) => Metric::ok(v),
-            Err(_) => Metric::na("driver que acompanha o kernel, sem versão própria"),
+            Err(_) => Metric::na(t!("driver que acompanha o kernel, sem versão própria")),
         },
-        None => Metric::na("nenhum driver carregado"),
+        None => Metric::na(t!("nenhum driver carregado")),
     };
     GpuInfo {
         name: ids.device(dev.vendor, dev.device).map_or_else(|| format!("GPU [{id}]"), str::to_owned),
@@ -175,26 +177,29 @@ fn identify(root: &SysRoot, dev: &PciDevice, paths: &GpuPaths, ids: &PciIds) -> 
         pci_id: id,
         subsystem_id: Metric::from_option(
             dev.subsystem_vendor.zip(dev.subsystem_device).map(|(v, s)| format!("{v:04X}:{s:04X}")),
-            "subsystem ausente no sysfs",
+            t!("{0} ausente no sysfs", "subsystem".to_owned()),
         ),
-        revision: Metric::from_option(dev.revision.map(|r| format!("{r:02X}")), "revision ausente no sysfs"),
+        revision: Metric::from_option(
+            dev.revision.map(|r| format!("{r:02X}")),
+            t!("{0} ausente no sysfs", "revision".to_owned()),
+        ),
         drm_card: Metric::from_option(
             paths.card.as_deref().map(file_name),
-            "o driver não registrou um dispositivo DRM",
+            t!("o driver não registrou um dispositivo DRM"),
         ),
-        driver: Metric::from_option(dev.driver.clone(), "nenhum driver carregado para esta GPU"),
+        driver: Metric::from_option(dev.driver.clone(), t!("nenhum driver carregado")),
         driver_version,
-        vbios: Metric::na("este driver não publica a versão do VBIOS"),
-        integrated: Metric::na("o driver não informa se a GPU é integrada"),
-        vram_total_mib: Metric::na("este driver não informa a VRAM"),
+        vbios: Metric::na(t!("este driver não publica a versão do VBIOS")),
+        integrated: Metric::na(t!("o driver não informa se a GPU é integrada")),
+        vram_total_mib: Metric::na(t!("este driver não informa a VRAM")),
         bars: read(&d.join("resource")).map(|t| parse_bars(&t)).unwrap_or_default(),
         link_max: link(d, "max"),
         max_core_mhz: Metric::default(),
         power_limit_w: Metric::default(),
-        vulkan: Metric::na("não verificado"),
-        cuda: Metric::na("não se aplica: CUDA é exclusivo da NVIDIA"),
-        rocm: Metric::na("não se aplica: ROCm é da AMD"),
-        opencl: Metric::na("não verificado"),
+        vulkan: Metric::na(t!("não verificado")),
+        cuda: Metric::na(t!("não se aplica: CUDA é exclusivo da NVIDIA")),
+        rocm: Metric::na(t!("não se aplica: ROCm é da AMD")),
+        opencl: Metric::na(t!("não verificado")),
         backend: String::new(),
     }
 }
@@ -207,8 +212,8 @@ fn link(device: &std::path::Path, which: &str) -> Metric<String> {
         (Ok(s), Ok(w)) if !s.starts_with("Unknown") && (1..=32).contains(&w) => {
             Metric::ok(format!("x{w} @ {}", s.trim_end_matches(" PCIe")))
         }
-        (Err(e), _) | (_, Err(e)) => Metric::na(e.to_string()),
-        _ => Metric::na("sem link PCIe físico (GPU integrada ao processador)"),
+        (Err(e), _) | (_, Err(e)) => Metric::na(e),
+        _ => Metric::na(t!("sem link PCIe físico (GPU integrada ao processador)")),
     }
 }
 
@@ -217,7 +222,10 @@ fn apply_hwmon(channels: &[Channel], live: &mut GpuLive) {
     let find = |kind: Kind, labels: &[&str]| {
         channels
             .iter()
-            .find(|c| c.kind == kind && (labels.is_empty() || labels.contains(&c.label.as_str())))
+            .find(|c| {
+                c.kind == kind
+                    && (labels.is_empty() || matches!(&c.label, Text::Raw(l) if labels.contains(&l.as_str())))
+            })
             .map(Channel::read)
     };
     let set = |slot: &mut Metric<f64>, found: Option<Metric<f64>>| {
@@ -241,14 +249,14 @@ fn apply_hwmon(channels: &[Channel], live: &mut GpuLive) {
 }
 
 impl Collector for GpuCollector {
-    fn name(&self) -> &'static str {
-        "GPU"
+    fn name(&self) -> Text {
+        Text::raw("GPU")
     }
 
     fn collect(&mut self, now: Instant, out: &mut Live) -> Result<()> {
         for (i, gpu) in self.gpus.iter_mut().enumerate() {
             let live = if is_suspended(&gpu.paths.device) {
-                GpuLive::unavailable("GPU suspensa para economizar energia; ler as métricas a acordaria")
+                GpuLive::unavailable(t!("GPU suspensa para economizar energia; ler as métricas a acordaria"))
             } else {
                 let mut live =
                     GpuLive { link_current: link(&gpu.paths.device, "current"), ..GpuLive::default() };
@@ -256,18 +264,18 @@ impl Collector for GpuCollector {
                 apply_hwmon(&gpu.hwmon, &mut live);
                 live
             };
-            let group = format!("GPU {i}");
-            let mut push = |id: &str, label: &str, kind, value: &Metric<f64>| {
-                out.readings.push(Reading::new(format!("gpu.{i}.{id}"), &*group, label, kind, value.clone()));
+            let group = Text::raw(format!("GPU {i}"));
+            let mut push = |id: &str, label: Text, kind, value: &Metric<f64>| {
+                out.readings.push(Reading::new(format!("gpu.{i}.{id}"), &group, label, kind, value.clone()));
             };
-            push("load", "Uso", Kind::Load, &live.load_percent);
-            push("core", "Clock do núcleo", Kind::Clock, &live.core_mhz);
-            push("memory", "Clock da memória", Kind::Clock, &live.memory_mhz);
+            push("load", t!("Uso"), Kind::Load, &live.load_percent);
+            push("core", t!("Clock do núcleo"), Kind::Clock, &live.core_mhz);
+            push("memory", t!("Clock da memória"), Kind::Clock, &live.memory_mhz);
             // Com hwmon, estes já aparecem na tabela pelo HwmonCollector.
             if gpu.hwmon.is_empty() {
-                push("temp", "Temperatura", Kind::Temperature, &live.temperature_c);
-                push("fan", "Ventoinha", Kind::FanDuty, &live.fan_percent);
-                push("power", "Potência", Kind::Power, &live.power_w);
+                push("temp", t!("Temperatura"), Kind::Temperature, &live.temperature_c);
+                push("fan", t!("Ventoinha"), Kind::FanDuty, &live.fan_percent);
+                push("power", t!("Potência"), Kind::Power, &live.power_w);
             }
             out.gpus.push(live);
         }
@@ -278,7 +286,7 @@ impl Collector for GpuCollector {
 /// APIs de computação instaladas no sistema.
 struct ComputeApis {
     #[cfg(feature = "vulkan")]
-    vulkan: Result<Vec<vulkan::VulkanDevice>, String>,
+    vulkan: Result<Vec<vulkan::VulkanDevice>, Text>,
     cuda: bool,
     kfd: bool,
     rocm: bool,
@@ -315,42 +323,44 @@ impl ComputeApis {
                     info.vulkan = Metric::noted(v.api_version.clone(), v.driver.clone());
                     info.integrated = Metric::ok(v.integrated);
                     info.vram_total_mib = if v.integrated {
-                        Metric::na("GPU integrada: não tem VRAM própria, usa a RAM do sistema")
+                        Metric::na(t!("GPU integrada: não tem VRAM própria, usa a RAM do sistema"))
                     } else {
-                        Metric::noted(v.device_local_mib, "maior heap local informado pelo Vulkan")
+                        Metric::noted(v.device_local_mib, t!("maior heap local informado pelo Vulkan"))
                     };
                 }
-                None => info.vulkan = Metric::na("nenhum driver Vulkan instalado atende esta GPU"),
+                None => info.vulkan = Metric::na(t!("nenhum driver Vulkan instalado atende esta GPU")),
             },
-            Err(e) => info.vulkan = Metric::na(e.clone()),
+            Err(e) => info.vulkan = Metric::na(e),
         }
         #[cfg(not(feature = "vulkan"))]
         {
-            info.vulkan = Metric::na("o CoreZ foi compilado sem a feature vulkan");
+            info.vulkan = Metric::na(t!("o CoreZ foi compilado sem a feature vulkan"));
         }
 
         if dev.vendor == 0x10DE {
             info.cuda = if self.cuda {
-                Metric::noted("Disponível".into(), "libcuda.so.1 encontrada")
+                Metric::noted(t!("Disponível"), t!("libcuda.so.1 encontrada"))
             } else {
-                Metric::na("libcuda.so.1 não encontrada (driver proprietário da NVIDIA)")
+                Metric::na(t!("libcuda.so.1 não encontrada (driver proprietário da NVIDIA)"))
             };
         }
         if dev.vendor == 0x1002 {
             info.rocm = match (self.kfd, self.rocm) {
-                (true, true) => Metric::noted("Disponível".into(), "/dev/kfd e libhsa-runtime64 encontrados"),
-                (true, false) => {
-                    Metric::na("o kernel tem suporte (/dev/kfd), mas o runtime ROCm não está instalado")
+                (true, true) => {
+                    Metric::noted(t!("Disponível"), t!("/dev/kfd e libhsa-runtime64 encontrados"))
                 }
-                _ => Metric::na("/dev/kfd não existe"),
+                (true, false) => {
+                    Metric::na(t!("o kernel tem suporte (/dev/kfd), mas o runtime ROCm não está instalado"))
+                }
+                _ => Metric::na(t!("/dev/kfd não existe")),
             };
         }
         info.opencl = if self.opencl.is_empty() {
-            Metric::na("nenhum ICD em /etc/OpenCL/vendors")
+            Metric::na(t!("nenhum ICD em /etc/OpenCL/vendors"))
         } else {
             Metric::noted(
                 self.opencl.join(", "),
-                "ICDs instalados no sistema, não necessariamente para esta GPU",
+                t!("ICDs instalados no sistema, não necessariamente para esta GPU"),
             )
         };
     }

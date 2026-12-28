@@ -4,11 +4,15 @@
 //! * [`Collector`] é a interface dos coletores periódicos e [`gpu::GpuProbe`] a dos backends de GPU.
 //! * [`Monitor`] roda tudo em uma thread própria e publica [`Snapshot`]s por canal.
 
+#[macro_use]
+pub mod i18n;
+
 pub mod bench;
 pub mod board;
 pub mod cpu;
 mod cpu_names;
 mod error;
+pub mod format;
 pub mod gpu;
 pub mod memory;
 mod metric;

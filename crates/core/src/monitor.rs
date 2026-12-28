@@ -11,6 +11,7 @@ use crate::{
     CollectError, Collector, Live, Result, Snapshot, StaticInfo, SysRoot, board,
     cpu::{self, CpuCollector},
     gpu::GpuCollector,
+    i18n::Text,
     memory::{self, MemoryCollector},
     pci::{self, PciIds},
     sensors::{HwmonCollector, RaplCollector, Tracker},
@@ -45,7 +46,7 @@ impl Monitor {
         let thread = thread::Builder::new()
             .name("corez-coleta".into())
             .spawn(move || {
-                let mut engine = match guarded("inicialização", || Engine::new(root)) {
+                let mut engine = match guarded(t!("inicialização"), || Engine::new(root)) {
                     Ok(engine) => engine,
                     Err(e) => {
                         let _ = startup_tx.send(e);
@@ -63,7 +64,7 @@ impl Monitor {
                 });
             })
             .map_err(|e| {
-                CollectError::Unsupported(format!("não foi possível criar a thread de coleta: {e}"))
+                CollectError::Unsupported(t!("não foi possível criar a thread de coleta: {0}", e.to_string()))
             })?;
         Ok(Self { commands: command_tx, snapshots: snapshot_rx, startup: startup_rx, thread: Some(thread) })
     }
@@ -135,14 +136,14 @@ fn run(
 }
 
 /// Converte um pânico em erro, para que um coletor com defeito não derrube os outros.
-fn guarded<T>(name: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {
+fn guarded<T>(name: Text, f: impl FnOnce() -> Result<T>) -> Result<T> {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|panic| {
         let detail = panic
             .downcast_ref::<&str>()
-            .map(|s| (*s).to_owned())
-            .or_else(|| panic.downcast_ref::<String>().cloned())
-            .unwrap_or_else(|| "sem mensagem".into());
-        Err(CollectError::Unsupported(format!("falha interna em {name}: {detail}")))
+            .map(|s| Text::raw(*s))
+            .or_else(|| panic.downcast_ref::<String>().map(Text::from))
+            .unwrap_or_else(|| t!("sem mensagem"));
+        Err(CollectError::Unsupported(t!("falha interna em {0}: {1}", name, detail)))
     })
 }
 
@@ -192,8 +193,8 @@ impl Engine {
         let mut errors = Vec::new();
         for collector in &mut self.collectors {
             let name = collector.name();
-            if let Err(e) = guarded(name, || collector.collect(start, &mut live)) {
-                errors.push(format!("{name}: {e}"));
+            if let Err(e) = guarded(name.clone(), || collector.collect(start, &mut live)) {
+                errors.push(t!("{0}: {1}", name, e));
             }
         }
         self.sequence += 1;
@@ -214,7 +215,7 @@ impl Engine {
 /// Coleta sem thread, para uso em linha de comando. Precisa de ao menos duas amostras,
 /// porque uso e potência são calculados pela diferença entre elas.
 pub fn collect_once(root: SysRoot, samples: u32, interval: Duration) -> Result<Snapshot> {
-    let mut engine = guarded("inicialização", || Engine::new(root))?;
+    let mut engine = guarded(t!("inicialização"), || Engine::new(root))?;
     let mut snapshot = engine.tick();
     for _ in 1..samples.max(2) {
         thread::sleep(interval);
@@ -229,8 +230,8 @@ mod tests {
 
     struct Broken;
     impl Collector for Broken {
-        fn name(&self) -> &'static str {
-            "defeituoso"
+        fn name(&self) -> Text {
+            Text::raw("defeituoso")
         }
         fn collect(&mut self, _: Instant, _: &mut Live) -> Result<()> {
             panic!("estouro")
@@ -255,9 +256,9 @@ mod tests {
         let mut engine = Engine::new(SysRoot::new(tmp.path())).unwrap();
         engine.collectors.insert(0, Box::new(Broken));
         let s = engine.tick();
-        assert!(s.errors.iter().any(|e| e.contains("estouro")));
+        assert!(s.errors.iter().any(|e| e.to_string().contains("estouro")));
         assert!(s.memory.total_mib.is_available());
-        assert_eq!(s.cpu.cores[0].mhz.note.as_deref(), Some("lido de /proc/cpuinfo"));
+        assert_eq!(s.cpu.cores[0].mhz.note, Some(t!("lido de /proc/cpuinfo")));
         assert!(!s.info.board.vendor.is_available());
         assert!(!s.info.cpu.tdp_w.is_available());
     }

@@ -13,7 +13,9 @@ pub fn probe(paths: &GpuPaths) -> Box<dyn GpuProbe> {
     Box::new(SmiProbe { address: paths.address.clone() })
 }
 
-const NO_HOTSPOT: &str = "a NVML pública não expõe o hotspot; no Windows o GPU-Z usa a NVAPI";
+fn no_hotspot() -> Metric<f64> {
+    Metric::na(t!("a NVML pública não expõe o hotspot; no Windows o GPU-Z usa a NVAPI"))
+}
 
 #[cfg(feature = "nvidia")]
 mod nvml_probe {
@@ -33,7 +35,7 @@ mod nvml_probe {
     fn metric<T>(result: std::result::Result<T, NvmlError>) -> Metric<T> {
         match result {
             Ok(v) => Metric::ok(v),
-            Err(NvmlError::NotSupported) => Metric::na("esta GPU não oferece a métrica pela NVML"),
+            Err(NvmlError::NotSupported) => Metric::na(t!("esta GPU não oferece a métrica pela NVML")),
             Err(e) => Metric::na(format!("NVML: {e}")),
         }
     }
@@ -57,8 +59,8 @@ mod nvml_probe {
             info.driver_version = metric(self.nvml.sys_driver_version());
             if let Ok(v) = self.nvml.sys_cuda_driver_version() {
                 info.cuda = Metric::noted(
-                    format!("{}.{}", v / 1000, v % 1000 / 10),
-                    "versão máxima suportada pelo driver",
+                    format!("{}.{}", v / 1000, v % 1000 / 10).into(),
+                    t!("versão máxima suportada pelo driver"),
                 );
             }
             let Ok(d) = self.device() else { return };
@@ -76,7 +78,7 @@ mod nvml_probe {
                 Ok(d) => d,
                 Err(e) => {
                     let link = live.link_current.clone();
-                    *live = GpuLive::unavailable(&format!("NVML: {e}"));
+                    *live = GpuLive::unavailable(format!("NVML: {e}"));
                     live.link_current = link;
                     return;
                 }
@@ -85,11 +87,11 @@ mod nvml_probe {
             live.load_percent = load.clone().map(|u| f64::from(u.gpu));
             live.memory_load_percent = load.map(|u| f64::from(u.memory));
             live.vram_used_mib = metric(d.memory_info()).map(|m| m.used as f64 / 1_048_576.0);
-            live.shared_used_mib = Metric::na("a NVML não informa a memória compartilhada");
+            live.shared_used_mib = Metric::na(t!("a NVML não informa a memória compartilhada"));
             live.core_mhz = metric(d.clock_info(Clock::Graphics)).map(f64::from);
             live.memory_mhz = metric(d.clock_info(Clock::Memory)).map(f64::from);
             live.temperature_c = metric(d.temperature(TemperatureSensor::Gpu)).map(f64::from);
-            live.hotspot_c = Metric::na(NO_HOTSPOT);
+            live.hotspot_c = no_hotspot();
             live.fan_percent = metric(d.fan_speed(0)).map(f64::from);
             live.fan_rpm = metric(d.fan_speed_rpm(0)).map(f64::from);
             live.power_w = metric(d.power_usage()).map(|mw| f64::from(mw) / 1000.0);
@@ -112,7 +114,7 @@ impl SmiRow {
     fn text(&self, i: usize) -> Metric<String> {
         let v = &self.0[i];
         if v.starts_with('[') || v == "N/A" {
-            Metric::na(format!("nvidia-smi respondeu {v} para este campo"))
+            Metric::na(t!("nvidia-smi respondeu {0} para este campo", v))
         } else {
             Metric::ok(v.clone())
         }
@@ -122,7 +124,7 @@ impl SmiRow {
         let m = self.text(i);
         match m.value.as_deref().map(str::parse) {
             Some(Ok(n)) => Metric::ok(n),
-            Some(Err(_)) => Metric::na("nvidia-smi respondeu um valor não numérico"),
+            Some(Err(_)) => Metric::na(t!("nvidia-smi respondeu um valor não numérico")),
             None => Metric { value: None, note: m.note },
         }
     }
@@ -135,7 +137,7 @@ pub fn parse_smi(line: &str) -> Result<SmiRow> {
     if fields.len() == expected {
         Ok(SmiRow(fields))
     } else {
-        Err(CollectError::parse("nvidia-smi", format!("{} campos, esperados {expected}", fields.len())))
+        Err(CollectError::parse("nvidia-smi", t!("{0} campos, esperados {1}", fields.len(), expected)))
     }
 }
 
@@ -147,11 +149,14 @@ impl SmiProbe {
             .arg("--format=csv,noheader,nounits")
             .output()
             .map_err(|e| {
-                CollectError::Unsupported(format!("a NVML não carregou e o nvidia-smi não rodou: {e}"))
+                CollectError::Unsupported(t!(
+                    "a NVML não carregou e o nvidia-smi não rodou: {0}",
+                    e.to_string()
+                ))
             })?;
         let text = String::from_utf8_lossy(&output.stdout);
         if !output.status.success() {
-            return Err(CollectError::Unsupported(format!("nvidia-smi falhou: {}", text.trim())));
+            return Err(CollectError::Unsupported(t!("nvidia-smi falhou: {0}", text.trim().to_owned())));
         }
         parse_smi(&text)
     }
@@ -179,7 +184,7 @@ impl GpuProbe for SmiProbe {
             Ok(row) => row,
             Err(e) => {
                 let link = live.link_current.clone();
-                *live = GpuLive::unavailable(&e.to_string());
+                *live = GpuLive::unavailable(e);
                 live.link_current = link;
                 return;
             }
@@ -190,9 +195,9 @@ impl GpuProbe for SmiProbe {
         live.core_mhz = row.number(7);
         live.memory_mhz = row.number(8);
         live.temperature_c = row.number(10);
-        live.hotspot_c = Metric::na(NO_HOTSPOT);
+        live.hotspot_c = no_hotspot();
         live.fan_percent = row.number(11);
-        live.fan_rpm = Metric::na("o nvidia-smi só informa a ventoinha em %");
+        live.fan_rpm = Metric::na(t!("o nvidia-smi só informa a ventoinha em %"));
         live.power_w = row.number(12);
     }
 }
@@ -210,7 +215,7 @@ mod tests {
         assert_eq!(row.text(0).value.as_deref(), Some("NVIDIA GeForce RTX 3060"));
         assert_eq!(row.number(12).value, Some(38.51));
         // Notebooks respondem [N/A] para a ventoinha.
-        assert!(row.number(11).note.unwrap().contains("[N/A]"));
+        assert!(row.number(11).note.unwrap().to_string().contains("[N/A]"));
         assert!(parse_smi("No devices were found").is_err());
     }
 }

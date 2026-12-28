@@ -32,13 +32,16 @@ impl IntelProbe {
             .flat_map(|t| list(t))
             .filter_map(|gt| read_num::<f64>(&gt.join("freq0").join(xe)).ok())
             .reduce(f64::max);
-        Metric::from_option(mhz, format!("nem {i915} (i915) nem freq0/{xe} (xe) existem no sysfs"))
+        Metric::from_option(
+            mhz,
+            t!("nem {0} (i915) nem freq0/{1} (xe) existem no sysfs", i915.to_owned(), xe.to_owned()),
+        )
     }
 }
 
 impl GpuProbe for IntelProbe {
     fn name(&self) -> &'static str {
-        "Intel (sysfs e fdinfo do DRM)"
+        "sysfs + DRM fdinfo"
     }
 
     fn describe(&mut self, info: &mut GpuInfo) {
@@ -47,9 +50,10 @@ impl GpuProbe for IntelProbe {
         self.integrated = integrated;
         info.integrated = Metric::ok(integrated);
         if integrated {
-            info.vram_total_mib = Metric::na("GPU integrada: não tem VRAM própria, usa a RAM do sistema");
-            info.vbios = Metric::na("a iGPU usa o VBT embutido na UEFI; o driver não publica a versão");
-            info.power_limit_w = Metric::na("a iGPU divide o limite de potência do processador (aba CPU)");
+            info.vram_total_mib = Metric::na(t!("GPU integrada: não tem VRAM própria, usa a RAM do sistema"));
+            info.vbios = Metric::na(t!("a iGPU usa o VBT embutido na UEFI; o driver não publica a versão"));
+            info.power_limit_w =
+                Metric::na(t!("a iGPU divide o limite de potência do processador (aba CPU)"));
         }
         info.max_core_mhz = self.clock("gt_RP0_freq_mhz", "rp0_freq");
     }
@@ -59,12 +63,12 @@ impl GpuProbe for IntelProbe {
         live.load_percent = match usage.load {
             Some(load) => Metric::noted(
                 load,
-                "engine mais ocupada, somando os processos do seu usuário (fdinfo do DRM)",
+                t!("engine mais ocupada, somando os processos do seu usuário (fdinfo do DRM)"),
             ),
-            None if usage.clients.is_empty() => {
-                Metric::na("nenhum processo seu está usando esta GPU, e os de outros usuários exigem root")
-            }
-            None => Metric::na("aguardando a segunda amostra"),
+            None if usage.clients.is_empty() => Metric::na(t!(
+                "nenhum processo seu está usando esta GPU, e os de outros usuários exigem root"
+            )),
+            None => Metric::na(t!("aguardando a segunda amostra")),
         };
         let resident = |local: bool| {
             let kib: u64 = usage
@@ -76,7 +80,7 @@ impl GpuProbe for IntelProbe {
                 .sum();
             Metric::noted(
                 kib as f64 / 1024.0,
-                "soma dos seus processos; buffers compartilhados entre eles contam mais de uma vez",
+                t!("soma dos seus processos; buffers compartilhados entre eles contam mais de uma vez"),
             )
         };
         live.shared_used_mib = resident(false);
@@ -84,19 +88,20 @@ impl GpuProbe for IntelProbe {
         live.core_mhz = self.clock("gt_act_freq_mhz", "act_freq");
         if live.core_mhz.value == Some(0.0) {
             live.core_mhz.note =
-                Some("no instante da leitura o núcleo estava desligado por ociosidade (RC6)".into());
+                Some(t!("no instante da leitura o núcleo estava desligado por ociosidade (RC6)"));
         }
         live.memory_load_percent =
-            Metric::na("o driver da Intel não publica o uso do controlador de memória");
+            Metric::na(t!("o driver da Intel não publica o uso do controlador de memória"));
         if self.integrated {
-            live.vram_used_mib = Metric::na("GPU integrada: não tem VRAM própria");
-            live.memory_mhz = Metric::na("a iGPU usa a RAM do sistema; veja a aba Memory");
+            live.vram_used_mib = Metric::na(t!("GPU integrada: não tem VRAM própria"));
+            live.memory_mhz = Metric::na(t!("a iGPU usa a RAM do sistema; veja a aba Memória"));
             live.temperature_c =
-                Metric::na("a iGPU não tem sensor próprio; veja a temperatura do pacote em Sensors");
-            live.hotspot_c = Metric::na("a Intel não expõe hotspot");
-            live.fan_rpm = Metric::na("a iGPU não tem ventoinha própria");
-            live.fan_percent = Metric::na("a iGPU não tem ventoinha própria");
-            live.power_w = Metric::na("medida pelo domínio Uncore do RAPL em Sensors, restrito ao root");
+                Metric::na(t!("a iGPU não tem sensor próprio; veja a temperatura do pacote na aba Sensores"));
+            live.hotspot_c = Metric::na(t!("a Intel não expõe hotspot"));
+            live.fan_rpm = Metric::na(t!("a iGPU não tem ventoinha própria"));
+            live.fan_percent = Metric::na(t!("a iGPU não tem ventoinha própria"));
+            live.power_w =
+                Metric::na(t!("medida pelo domínio Uncore do RAPL na aba Sensores, restrito ao root"));
         } else {
             live.vram_used_mib = resident(true);
         }

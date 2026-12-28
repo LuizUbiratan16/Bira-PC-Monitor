@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use crate::{
     CollectError, Collector, Live, Metric, Result, SysRoot,
+    i18n::Text,
     sensors::{Kind, Reading},
     smbios::SmbiosMemory,
     spd::SpdReport,
@@ -16,9 +17,9 @@ pub struct MemoryInfo {
     pub installed_mib: Metric<u64>,
     pub usable_mib: Metric<u64>,
     pub channels: Metric<usize>,
-    pub slots: Metric<String>,
+    pub slots: Metric<Text>,
     pub max_capacity_mib: Metric<u64>,
-    pub ecc: Metric<String>,
+    pub ecc: Metric<Text>,
     pub configured_mts: Metric<u32>,
     pub rated_mts: Metric<u32>,
     pub voltage: Metric<f64>,
@@ -50,7 +51,7 @@ pub fn parse_meminfo(text: &str) -> Result<HashMap<&str, u64>> {
     if map.contains_key("MemTotal") {
         Ok(map)
     } else {
-        Err(CollectError::parse("/proc/meminfo", "sem MemTotal"))
+        Err(CollectError::parse("/proc/meminfo", t!("{0} ausente em /proc/meminfo", "MemTotal".to_owned())))
     }
 }
 
@@ -62,60 +63,60 @@ pub fn read_info(root: &SysRoot, spd: &SpdReport, smbios: Result<SmbiosMemory>) 
 
 fn build_info(usable_mib: Metric<u64>, spd: &SpdReport, smbios: Result<SmbiosMemory>) -> MemoryInfo {
     let why = match &smbios {
-        Ok(_) => "o firmware não preencheu este campo no SMBIOS".to_owned(),
-        Err(e) => format!("vem da tabela SMBIOS: {e}"),
+        Ok(_) => t!("o firmware não preencheu este campo no SMBIOS"),
+        Err(e) => t!("vem da tabela SMBIOS: {0}", e),
     };
-    let from_spd = "lido do SPD";
+    let from_spd = t!("lido do SPD");
     let table = smbios.as_ref().ok();
     let first = table.and_then(|t| t.populated().next());
     let dimm = spd.modules.first();
 
     // Só o SMBIOS cobre módulos que o SPD não alcança, então ele tem prioridade.
-    let kind = first.map(|m| m.kind.clone()).filter(|k| k != "Desconhecido");
+    let kind = first.and_then(|m| m.kind);
     let kind = match (kind, dimm) {
-        (Some(k), _) => Metric::ok(k),
-        (None, Some(d)) => Metric::noted(d.kind.clone(), from_spd),
-        (None, None) => Metric::na(&*why),
+        (Some(k), _) => Metric::ok(k.to_owned()),
+        (None, Some(d)) => Metric::noted(d.kind.clone(), from_spd.clone()),
+        (None, None) => Metric::na(&why),
     };
     let lowest = |f: fn(&crate::smbios::MemoryDevice) -> Option<u32>| {
         table.and_then(|t| t.populated().filter_map(f).min())
     };
     let rated_mts = match (lowest(|m| m.rated_mts), spd.modules.iter().map(|m| m.max_mts).min()) {
         (Some(v), _) => Metric::ok(v),
-        (None, Some(v)) => Metric::noted(v, from_spd),
-        _ => Metric::na(&*why),
+        (None, Some(v)) => Metric::noted(v, from_spd.clone()),
+        _ => Metric::na(&why),
     };
 
     MemoryInfo {
         kind,
         installed_mib: Metric::from_option(
             table.map(|t| t.populated().filter_map(|m| m.size_mib).sum()).filter(|v| *v > 0),
-            &*why,
+            &why,
         ),
         usable_mib,
-        channels: Metric::from_option(table.and_then(SmbiosMemory::channels), &*why),
+        channels: Metric::from_option(table.and_then(SmbiosMemory::channels), &why),
         slots: Metric::from_option(
             table.map(|t| {
-                format!("{} de {} ocupados", t.populated().count(), t.slots.max(t.modules.len() as u32))
+                t!("{0} de {1} ocupados", t.populated().count(), t.slots.max(t.modules.len() as u32))
             }),
-            &*why,
+            &why,
         ),
-        max_capacity_mib: Metric::from_option(table.and_then(|t| t.max_capacity_mib), &*why),
-        ecc: Metric::from_option(table.and_then(|t| t.ecc.clone()), &*why),
-        configured_mts: Metric::from_option(lowest(|m| m.configured_mts), &*why),
+        max_capacity_mib: Metric::from_option(table.and_then(|t| t.max_capacity_mib), &why),
+        ecc: Metric::from_option(table.and_then(|t| t.ecc.clone()), &why),
+        configured_mts: Metric::from_option(lowest(|m| m.configured_mts), &why),
         rated_mts,
-        voltage: Metric::from_option(first.and_then(|m| m.configured_volts), &*why),
+        voltage: Metric::from_option(first.and_then(|m| m.configured_volts), &why),
         spd_timings: match dimm.and_then(|d| d.jedec.first().map(|j| (d, j))) {
             Some((d, j)) => Metric::noted(
                 format!("{}-{}-{}-{} @ {} MT/s", j.cl, j.trcd, j.trp, j.tras, j.mts),
-                format!(
-                    "perfil JEDEC do módulo {} no SPD; os timings ativos ficam no controlador de memória e o Linux não os expõe",
-                    d.bus_address
+                t!(
+                    "perfil JEDEC do módulo {0} no SPD; os timings ativos ficam no controlador de memória e o Linux não os expõe",
+                    &d.bus_address
                 ),
             ),
-            None => Metric::na(
-                "sem SPD legível; os timings ativos ficam no controlador de memória e o Linux não os expõe",
-            ),
+            None => Metric::na(t!(
+                "sem SPD legível; os timings ativos ficam no controlador de memória e o Linux não os expõe"
+            )),
         },
         smbios: smbios.into(),
     }
@@ -132,8 +133,8 @@ impl MemoryCollector {
 }
 
 impl Collector for MemoryCollector {
-    fn name(&self) -> &'static str {
-        "Memória"
+    fn name(&self) -> Text {
+        t!("Memória")
     }
 
     fn collect(&mut self, _now: Instant, out: &mut Live) -> Result<()> {
@@ -141,8 +142,8 @@ impl Collector for MemoryCollector {
         out.memory = live_from(&parse_meminfo(&text)?);
         out.readings.push(Reading::new(
             "mem.used",
-            "Memória",
-            "Uso da RAM",
+            t!("Memória"),
+            t!("Uso da RAM"),
             Kind::Load,
             out.memory.used_percent.clone(),
         ));
@@ -152,18 +153,21 @@ impl Collector for MemoryCollector {
 
 fn live_from(m: &HashMap<&str, u64>) -> MemoryLive {
     let mib = |key: &str| {
-        Metric::from_option(m.get(key).map(|k| *k as f64 / 1024.0), format!("{key} ausente em /proc/meminfo"))
+        Metric::from_option(
+            m.get(key).map(|k| *k as f64 / 1024.0),
+            t!("{0} ausente em /proc/meminfo", key.to_owned()),
+        )
     };
     let diff = |a: &str, b: &str| match (m.get(a), m.get(b)) {
         (Some(x), Some(y)) => Metric::ok(x.saturating_sub(*y) as f64 / 1024.0),
-        _ => Metric::na(format!("{a} ou {b} ausente em /proc/meminfo")),
+        _ => Metric::na(t!("{0} ou {1} ausente em /proc/meminfo", a.to_owned(), b.to_owned())),
     };
     let total = mib("MemTotal");
     let used = diff("MemTotal", "MemAvailable");
     MemoryLive {
         used_percent: match (used.value, total.value) {
             (Some(u), Some(t)) if t > 0.0 => Metric::ok(100.0 * u / t),
-            _ => Metric::na("MemAvailable ausente em /proc/meminfo"),
+            _ => Metric::na(t!("{0} ausente em /proc/meminfo", "MemAvailable".to_owned())),
         },
         total_mib: total,
         used_mib: used,
@@ -202,6 +206,6 @@ mod tests {
         assert_eq!(info.kind.value.as_deref(), Some("DDR4"));
         assert_eq!(info.rated_mts.value, Some(3200));
         assert_eq!(info.configured_mts.value, None);
-        assert!(info.configured_mts.note.unwrap().contains("sem permissão"));
+        assert!(info.configured_mts.note.unwrap().to_string().contains("sem permissão"));
     }
 }

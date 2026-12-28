@@ -10,6 +10,10 @@ pub mod spd;
 
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
+use corez_core::{
+    i18n::{Text, tr},
+    t,
+};
 use eframe::egui;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,17 +42,32 @@ impl Tab {
         Self::Report,
     ];
 
+    /// Nome estável, para arquivos e ids.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Cpu => "cpu",
+            Self::Caches => "caches",
+            Self::Mainboard => "mainboard",
+            Self::Memory => "memory",
+            Self::Spd => "spd",
+            Self::Graphics => "graphics",
+            Self::Sensors => "sensors",
+            Self::Bench => "bench",
+            Self::Report => "report",
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Cpu => "CPU",
             Self::Caches => "Caches",
-            Self::Mainboard => "Mainboard",
-            Self::Memory => "Memory",
+            Self::Mainboard => tr("Placa-mãe"),
+            Self::Memory => tr("Memória"),
             Self::Spd => "SPD",
-            Self::Graphics => "Graphics",
-            Self::Sensors => "Sensors",
-            Self::Bench => "Bench",
-            Self::Report => "Report",
+            Self::Graphics => tr("Gráficos"),
+            Self::Sensors => tr("Sensores"),
+            Self::Bench => "Benchmark",
+            Self::Report => tr("Relatório"),
         }
     }
 }
@@ -62,8 +81,8 @@ pub struct State {
     pub sensor_filter: String,
     pub bench: bench::BenchState,
     pub report: report::ReportState,
-    smbios: Option<Receiver<Result<Vec<u8>, String>>>,
-    pub smbios_error: Option<String>,
+    smbios: Option<Receiver<Result<Vec<u8>, Text>>>,
+    pub smbios_error: Option<Text>,
 }
 
 impl State {
@@ -81,11 +100,11 @@ impl State {
             let result = std::process::Command::new("pkexec")
                 .args(["/usr/bin/cat", corez_core::smbios::TABLE_PATH])
                 .output()
-                .map_err(|e| format!("não foi possível executar o pkexec (pacote polkit): {e}"))
+                .map_err(|e| t!("não foi possível executar o pkexec (pacote polkit): {0}", e.to_string()))
                 .and_then(|out| match out.status.code() {
                     Some(0) => Ok(out.stdout),
-                    Some(126 | 127) => Err("autorização negada ou cancelada".into()),
-                    _ => Err(String::from_utf8_lossy(&out.stderr).trim().to_owned()),
+                    Some(126 | 127) => Err(t!("autorização negada ou cancelada")),
+                    _ => Err(String::from_utf8_lossy(&out.stderr).trim().to_owned().into()),
                 });
             let _ = tx.send(result);
             ctx.request_repaint();
@@ -96,7 +115,7 @@ impl State {
         let result = match self.smbios.as_ref()?.try_recv() {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return None,
-            Err(TryRecvError::Disconnected) => Err("a leitura foi interrompida".into()),
+            Err(TryRecvError::Disconnected) => Err(t!("a leitura foi interrompida")),
         };
         self.smbios = None;
         match result {

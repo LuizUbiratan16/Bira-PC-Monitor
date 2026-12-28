@@ -7,6 +7,7 @@ use crate::{
     board::BoardInfo,
     cpu::{CpuInfo, CpuLive},
     gpu::{GpuInfo, GpuLive},
+    i18n::Text,
     memory::{MemoryInfo, MemoryLive},
     sensors::{Reading, SensorRow},
     spd::SpdReport,
@@ -17,7 +18,7 @@ use crate::{
 /// Uma métrica ausente vira [`crate::Metric::na`]; `Err` significa que o coletor inteiro falhou
 /// neste ciclo. Um erro ou pânico aqui não afeta os demais coletores.
 pub trait Collector: Send {
-    fn name(&self) -> &'static str;
+    fn name(&self) -> Text;
     fn collect(&mut self, now: Instant, out: &mut Live) -> Result<()>;
 }
 
@@ -54,7 +55,7 @@ pub struct Snapshot {
     pub gpus: Vec<GpuLive>,
     pub sensors: Vec<SensorRow>,
     /// Falhas de coletores inteiros neste ciclo.
-    pub errors: Vec<String>,
+    pub errors: Vec<Text>,
 }
 
 impl Snapshot {

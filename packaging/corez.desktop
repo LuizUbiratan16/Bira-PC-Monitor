@@ -1,7 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=CoreZ
-Comment=Inspeção e telemetria de hardware
+Comment=Hardware inspection and telemetry
+Comment[pt_BR]=Inspeção e telemetria de hardware
+Comment[fr]=Inspection et télémétrie du matériel
+Comment[de]=Hardware-Informationen und -Telemetrie
 Exec=corez
 Icon=utilities-system-monitor
 Terminal=false

@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use crate::{
     CollectError, Result, SysRoot,
+    i18n::Text,
     sysfs::{file_name, list, read},
 };
 
@@ -12,7 +13,7 @@ use crate::{
 pub struct SpdReport {
     pub modules: Vec<SpdModule>,
     /// Por que não há módulos, ou por que algum falhou.
-    pub notes: Vec<String>,
+    pub notes: Vec<Text>,
 }
 
 /// O número de série do módulo é descartado.
@@ -29,7 +30,7 @@ pub struct SpdModule {
     pub dram_manufacturer: String,
     pub part_number: String,
     /// Ano e semana de fabricação.
-    pub manufactured: Option<String>,
+    pub manufactured: Option<Text>,
     pub crc_ok: bool,
     /// Perfil além do JEDEC encontrado (XMP ou EXPO).
     pub overclock_profile: Option<String>,
@@ -71,23 +72,21 @@ pub fn read_all(root: &SysRoot) -> SpdReport {
         let path = std::iter::once(dev.join("eeprom")).chain(nvmem).find(|p| p.exists());
         let result = path
             .ok_or_else(|| {
-                CollectError::Unsupported(format!(
-                    "o driver {name} está no dispositivo, mas não publicou a EEPROM"
+                CollectError::Unsupported(t!(
+                    "o driver {0} está no dispositivo, mas não publicou a EEPROM",
+                    name
                 ))
             })
             .and_then(|p| std::fs::read(&p).map_err(|e| CollectError::io(&p, &e)))
             .and_then(|bytes| decode(&address, &bytes));
         match result {
             Ok(module) => report.modules.push(module),
-            Err(e) => report.notes.push(format!("{address}: {e}")),
+            Err(e) => report.notes.push(t!("{0}: {1}", address, e)),
         }
     }
     if report.modules.is_empty() && report.notes.is_empty() {
         report.notes.push(
-            "Nenhuma EEPROM SPD publicada pelo kernel. Carregue o driver do tipo de memória \
-             (sudo modprobe ee1004 para DDR4, spd5118 para DDR5, at24 para DDR3) e o do SMBus \
-             (i2c_i801 ou i2c_piix4). Memória soldada costuma não ter SPD acessível."
-                .into(),
+            t!("Nenhuma EEPROM SPD publicada pelo kernel. Carregue o driver do tipo de memória (sudo modprobe ee1004 para DDR4, spd5118 para DDR5, at24 para DDR3) e o do SMBus (i2c_i801 ou i2c_piix4). Memória soldada costuma não ter SPD acessível."),
         );
     }
     report
@@ -96,7 +95,7 @@ pub fn read_all(root: &SysRoot) -> SpdReport {
 pub fn decode(address: &str, b: &[u8]) -> Result<SpdModule> {
     let need = |len: usize| {
         if b.len() < len {
-            Err(CollectError::parse("SPD", format!("{} bytes lidos, mínimo de {len}", b.len())))
+            Err(CollectError::parse("SPD", t!("{0} bytes lidos, mínimo de {1}", b.len(), len)))
         } else {
             Ok(())
         }
@@ -106,7 +105,9 @@ pub fn decode(address: &str, b: &[u8]) -> Result<SpdModule> {
         0x0B => need(150).and_then(|()| ddr3(address, b)),
         0x0C => need(352).and_then(|()| ddr4(address, b)),
         0x12 => need(554).and_then(|()| ddr5(address, b)),
-        other => Err(CollectError::parse("SPD", format!("tipo de memória 0x{other:02X} sem suporte"))),
+        other => {
+            Err(CollectError::parse("SPD", t!("tipo de memória {0} sem suporte", format!("0x{other:02X}"))))
+        }
     }
 }
 
@@ -162,10 +163,10 @@ fn text(bytes: &[u8]) -> String {
     if s.is_empty() { "N/A".into() } else { s.into() }
 }
 
-fn date(year: u8, week: u8) -> Option<String> {
+fn date(year: u8, week: u8) -> Option<Text> {
     let bcd = |b: u8| (b >> 4 <= 9 && b & 0xF <= 9).then(|| (b >> 4) * 10 + (b & 0xF));
     let (y, w) = (bcd(year)?, bcd(week)?);
-    (1..=53).contains(&w).then(|| format!("20{y:02}, semana {w}"))
+    (1..=53).contains(&w).then(|| t!("{0}, semana {1}", format!("20{y:02}"), w))
 }
 
 fn crc16(bytes: &[u8]) -> u16 {
@@ -184,7 +185,7 @@ fn module_type(code: u8) -> String {
         2 => "UDIMM",
         3 => "SO-DIMM",
         4 => "LRDIMM",
-        _ => return format!("Tipo 0x{:02X}", code & 0x0F),
+        _ => return format!("0x{:02X}", code & 0x0F),
     }
     .to_owned()
 }
@@ -223,7 +224,7 @@ fn jedec_vendor(bank: u8, id: u8) -> String {
         (9, 0x77) => "Netac",
         (10, 0x11) => "CXMT",
         (10, 0x31) => "Biwin",
-        (_, 0) => return "Não informado".into(),
+        (_, 0) => return "N/A".into(),
         _ => return format!("JEDEC 0x{bank:02X}{id:02X}"),
     };
     name.to_owned()
@@ -235,7 +236,7 @@ const DDR5_SPEEDS: [u32; 13] = [8800, 8400, 8000, 7600, 7200, 6800, 6400, 6000, 
 
 fn ddr3(address: &str, b: &[u8]) -> Result<SpdModule> {
     if b[11] == 0 {
-        return Err(CollectError::parse("SPD DDR3", "base de tempo zerada"));
+        return Err(CollectError::parse("SPD DDR3", t!("base de tempo zerada")));
     }
     let mtb = f64::from(b[10]) / f64::from(b[11]);
     let timings = TimingsNs {
@@ -371,7 +372,7 @@ fn ddr5(address: &str, b: &[u8]) -> Result<SpdModule> {
 }
 
 fn check_tck(t: &TimingsNs) -> Result<()> {
-    if t.tck_min > 0.1 { Ok(()) } else { Err(CollectError::parse("SPD", "tCK mínimo inválido")) }
+    if t.tck_min > 0.1 { Ok(()) } else { Err(CollectError::parse("SPD", t!("tCK mínimo inválido"))) }
 }
 
 #[cfg(test)]
@@ -389,7 +390,7 @@ mod tests {
         assert_eq!((m.size_mib, m.ranks, m.device_width), (Some(8192), Some(1), Some(8)));
         assert_eq!((m.manufacturer.as_str(), m.dram_manufacturer.as_str()), ("ADATA", "SK Hynix"));
         assert_eq!(m.part_number, "AD4S320038G22-BHYD");
-        assert_eq!(m.manufactured.as_deref(), Some("2022, semana 30"));
+        assert_eq!(m.manufactured.as_ref().unwrap().to_string(), "2022, semana 30");
         assert_eq!(m.max_mts, 3200);
         assert_eq!(m.timings_ns.trc, 45.75);
         // Mesmos ciclos que o decode-dimms 4.4 calcula para este módulo.

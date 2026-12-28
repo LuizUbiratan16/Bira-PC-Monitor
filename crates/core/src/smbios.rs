@@ -4,7 +4,7 @@
 
 use serde::Serialize;
 
-use crate::{CollectError, Result, SysRoot};
+use crate::{CollectError, Result, SysRoot, i18n::Text};
 
 pub const TABLE_PATH: &str = "/sys/firmware/dmi/tables/DMI";
 
@@ -12,7 +12,7 @@ pub const TABLE_PATH: &str = "/sys/firmware/dmi/tables/DMI";
 pub struct SmbiosMemory {
     pub slots: u32,
     pub max_capacity_mib: Option<u64>,
-    pub ecc: Option<String>,
+    pub ecc: Option<Text>,
     pub modules: Vec<MemoryDevice>,
 }
 
@@ -23,14 +23,22 @@ pub struct MemoryDevice {
     pub bank: String,
     /// `None` em slot vazio.
     pub size_mib: Option<u64>,
-    pub form_factor: String,
-    pub kind: String,
+    /// `None` se o firmware não informar.
+    pub form_factor: Option<&'static str>,
+    pub kind: Option<&'static str>,
     pub rated_mts: Option<u32>,
     pub configured_mts: Option<u32>,
     pub configured_volts: Option<f64>,
     pub ranks: Option<u8>,
     pub manufacturer: String,
     pub part_number: String,
+}
+
+impl MemoryDevice {
+    /// Tipo e formato, como `DDR4 SODIMM`.
+    pub fn description(&self) -> String {
+        [self.kind, self.form_factor].into_iter().flatten().collect::<Vec<_>>().join(" ")
+    }
 }
 
 impl SmbiosMemory {
@@ -70,14 +78,11 @@ pub fn read(root: &SysRoot) -> Result<SmbiosMemory> {
 pub fn parse(table: &[u8]) -> Result<SmbiosMemory> {
     let mut memory = SmbiosMemory::default();
     let mut rest = table;
-    let mut structures = 0;
+    let mut structures = 0_u32;
     while rest.len() >= 4 {
         let (kind, len) = (rest[0], rest[1] as usize);
         if len < 4 || len > rest.len() {
-            return Err(CollectError::parse(
-                "SMBIOS",
-                format!("estrutura {structures} com tamanho inválido"),
-            ));
+            return Err(CollectError::parse("SMBIOS", t!("estrutura {0} com tamanho inválido", structures)));
         }
         let (body, tail) = rest.split_at(len);
         // A área de strings termina em dois NUL seguidos.
@@ -88,7 +93,7 @@ pub fn parse(table: &[u8]) -> Result<SmbiosMemory> {
         match kind {
             16 if s.byte(5) == Some(3) => {
                 memory.slots += u32::from(s.word(0x0D).unwrap_or(0));
-                memory.ecc = s.byte(6).and_then(ecc_name).map(str::to_owned);
+                memory.ecc = s.byte(6).and_then(ecc_name);
                 let kib = match s.dword(0x07) {
                     Some(0x8000_0000) => s.qword(0x0F).map(|bytes| bytes / 1024),
                     other => other.map(u64::from),
@@ -105,7 +110,7 @@ pub fn parse(table: &[u8]) -> Result<SmbiosMemory> {
         rest = tail.get(end + 2..).unwrap_or_default();
     }
     if structures == 0 {
-        return Err(CollectError::parse("SMBIOS", "tabela vazia"));
+        return Err(CollectError::parse("SMBIOS", t!("tabela vazia")));
     }
     Ok(memory)
 }
@@ -147,8 +152,8 @@ fn memory_device(s: &Structure) -> MemoryDevice {
         locator: s.string(0x10),
         bank: s.string(0x11),
         size_mib,
-        form_factor: form_factor(s.byte(0x0E).unwrap_or(2)).to_owned(),
-        kind: memory_type(s.byte(0x12).unwrap_or(2)).to_owned(),
+        form_factor: s.byte(0x0E).and_then(form_factor),
+        kind: s.byte(0x12).and_then(memory_type),
         rated_mts: speed(0x15),
         configured_mts: speed(0x20),
         configured_volts: s.word(0x26).filter(|v| *v != 0).map(|mv| f64::from(mv) / 1000.0),
@@ -158,31 +163,31 @@ fn memory_device(s: &Structure) -> MemoryDevice {
     }
 }
 
-fn ecc_name(code: u8) -> Option<&'static str> {
+fn ecc_name(code: u8) -> Option<Text> {
     Some(match code {
-        3 => "Sem ECC",
-        4 => "Paridade",
-        5 => "ECC de 1 bit",
-        6 => "ECC de múltiplos bits",
-        7 => "CRC",
+        3 => t!("Sem ECC"),
+        4 => t!("Paridade"),
+        5 => t!("ECC de 1 bit"),
+        6 => t!("ECC de múltiplos bits"),
+        7 => Text::raw("CRC"),
         _ => return None,
     })
 }
 
-fn form_factor(code: u8) -> &'static str {
-    match code {
+fn form_factor(code: u8) -> Option<&'static str> {
+    Some(match code {
         0x05 => "Chip",
         0x09 => "DIMM",
-        0x0B => "Row of chips (soldada)",
+        0x0B => "Row of chips",
         0x0D => "SODIMM",
         0x10 => "Die",
         0x11 => "CAMM",
-        _ => "Desconhecido",
-    }
+        _ => return None,
+    })
 }
 
-fn memory_type(code: u8) -> &'static str {
-    match code {
+fn memory_type(code: u8) -> Option<&'static str> {
+    Some(match code {
         0x18 => "DDR3",
         0x1A => "DDR4",
         0x1B => "LPDDR",
@@ -194,8 +199,8 @@ fn memory_type(code: u8) -> &'static str {
         0x22 => "DDR5",
         0x23 => "LPDDR5",
         0x24 => "HBM3",
-        _ => "Desconhecido",
-    }
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -258,7 +263,7 @@ mod tests {
         assert_eq!(m.channels(), Some(1));
         let first = &m.modules[0];
         assert_eq!(first.size_mib, Some(8192));
-        assert_eq!((first.kind.as_str(), first.manufacturer.as_str()), ("DDR4", "ACME"));
+        assert_eq!((first.kind, first.manufacturer.as_str()), (Some("DDR4"), "ACME"));
         assert_eq!((first.rated_mts, first.configured_mts), (Some(3200), Some(2667)));
         assert_eq!(first.configured_volts, Some(1.2));
         assert_eq!(m.modules[1].size_mib, None);
