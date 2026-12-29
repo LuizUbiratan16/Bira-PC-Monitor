@@ -157,7 +157,7 @@ Cada unidade de trabalho repete as mesmas contas e confere uma soma de verifica�
 | Linux x86-64 | Testado e **validado em hardware real** (um notebook Intel) |
 | Linux ARM64 | Testado com fixtures e no CI; **não validado** em hardware real |
 | Windows x86-64 | CPU, memória, placa-mãe e SMBIOS testados e **validados em hardware real** (um notebook Dell com Core Ultra 7 165U). **GPU, sensores e SPD indisponíveis** |
-| Windows ARM64 | Compila; **não validado** em hardware real |
+| Windows ARM64 | Testado no CI; **não validado** em hardware real |
 | macOS | **Indisponível**. Só os crates sem plataforma compilam e são testados no CI |
 
 ## O que foi testado
