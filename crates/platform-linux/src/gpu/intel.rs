@@ -89,6 +89,7 @@ impl IntelProbe {
 }
 
 /// `drm_i915_query_item` do kernel (`include/uapi/drm/i915_drm.h`).
+#[cfg(target_os = "linux")]
 #[repr(C)]
 struct QueryItem {
     id: u64,
@@ -98,6 +99,7 @@ struct QueryItem {
 }
 
 /// `drm_i915_query`.
+#[cfg(target_os = "linux")]
 #[repr(C)]
 struct Query {
     count: u32,
@@ -105,7 +107,14 @@ struct Query {
     items: u64,
 }
 
+/// Fora do Linux o crate só é compilado pelo `cargo` no workspace, e não há i915 a consultar.
+#[cfg(not(target_os = "linux"))]
+fn query_topology(_: &std::fs::File) -> Option<Vec<u8>> {
+    None
+}
+
 /// Resposta de `DRM_I915_QUERY_TOPOLOGY_INFO`.
+#[cfg(target_os = "linux")]
 fn query_topology(file: &std::fs::File) -> Option<Vec<u8>> {
     use std::os::fd::AsRawFd;
     unsafe extern "C" {
