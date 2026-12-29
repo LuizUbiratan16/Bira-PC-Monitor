@@ -129,8 +129,14 @@ const SMI_TIMEOUT: Duration = Duration::from_secs(2);
 /// Depois de travar, espera antes de tentar de novo, para não acumular processos presos.
 const SMI_BACKOFF: Duration = Duration::from_secs(30);
 
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// Roda o comando e devolve o status e a saída, matando-o se passar do prazo.
 fn run_with_timeout(command: &mut Command, limit: Duration) -> std::io::Result<Option<(bool, String)>> {
+    // Sem isto uma janela de console piscaria a cada leitura.
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(command, CREATE_NO_WINDOW);
     let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
     let deadline = Instant::now() + limit;
     loop {

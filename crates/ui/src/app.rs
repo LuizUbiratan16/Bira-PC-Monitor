@@ -5,7 +5,7 @@ use bira_pc_monitor_core::{
     i18n::{self, Language, Text, number, tr},
     t,
 };
-use eframe::egui::{self, RichText};
+use eframe::egui::{self, RichText, containers::menu::MenuButton};
 
 #[cfg(target_os = "linux")]
 use crate::system_theme::SystemTheme;
@@ -13,6 +13,7 @@ use crate::{
     screenshots::Screenshots,
     settings::{Settings, Theme},
     tabs::{self, State, Tab},
+    theme::{self, bold, bold_font, palette},
 };
 
 const INTERVALS: [(&str, u64); 4] = [("500 ms", 500), ("1 s", 1000), ("2 s", 2000), ("5 s", 5000)];
@@ -42,12 +43,7 @@ impl App {
         screenshots: Option<PathBuf>,
     ) -> anyhow::Result<Self> {
         ctx.set_theme(settings.theme.preference());
-        ctx.all_styles_mut(|style| {
-            style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-            style.spacing.button_padding = egui::vec2(9.0, 4.0);
-            style.interaction.tooltip_delay = 0.15;
-            style.visuals.weak_text_alpha = 0.8;
-        });
+        theme::install(ctx);
         let interval_ms = if screenshots.is_some() { 500 } else { 1000 };
         let repaint = ctx.clone();
         let monitor = Monitor::spawn(Platform::default(), Duration::from_millis(interval_ms), move || {
@@ -70,35 +66,50 @@ impl App {
         })
     }
 
-    fn toolbar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
-            for tab in Tab::ALL {
-                ui.selectable_value(&mut self.tab, tab, RichText::new(tab.label()).size(14.0));
-            }
-        });
+    fn sidebar(&mut self, ui: &mut egui::Ui) {
+        // Em janelas baixas o menu encolhe para caber sem rolagem.
+        let compact = ui.available_height() < 640.0;
+        let (item, control) = if compact { (29.0, 27.0) } else { (39.0, 36.0) };
+        ui.spacing_mut().item_spacing.y = if compact { 2.0 } else { 4.0 };
+        ui.add_space(if compact { 2.0 } else { 12.0 });
         ui.horizontal(|ui| {
-            let label = INTERVALS.iter().find(|(_, ms)| *ms == self.interval_ms).map_or("", |(l, _)| l);
-            egui::ComboBox::from_id_salt("intervalo")
-                .selected_text(t!("Atualizar: {0}", (*label).to_owned()).to_string())
-                .show_ui(ui, |ui| {
-                    for (label, ms) in INTERVALS {
-                        if ui.selectable_value(&mut self.interval_ms, ms, label).clicked() {
-                            self.monitor.send(Command::SetInterval(Duration::from_millis(ms)));
-                        }
-                    }
-                });
+            ui.add_space(12.0);
+            ui.label(bold("Bira PC Monitor").size(16.0));
+        });
+        ui.add_space(if compact { 4.0 } else { 14.0 });
+        for tab in Tab::ALL {
+            if nav_item(ui, tab.label(), self.tab == tab, item) {
+                self.tab = tab;
+            }
+        }
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.y = if compact { 3.0 } else { 7.0 };
+            self.status(ui);
+            let size = egui::vec2(ui.available_width(), control);
+            self.settings_menu(ui, size);
             let pause = if self.paused { tr("Continuar") } else { tr("Pausar") };
-            if ui.button(pause).clicked() {
+            if ui.add(egui::Button::new(pause).min_size(size)).clicked() {
                 self.paused = !self.paused;
                 self.monitor.send(Command::SetPaused(self.paused));
             }
-            self.settings_menu(ui);
+            if compact {
+                ui.spacing_mut().button_padding.x = 4.0;
+            }
+            let label = INTERVALS.iter().find(|(_, ms)| *ms == self.interval_ms).map_or("", |(l, _)| l);
+            let label = t!("Atualizar: {0}", label.replace(' ', "\u{a0}")).to_string();
+            MenuButton::from_button(egui::Button::new(label).truncate().min_size(size)).ui(ui, |ui| {
+                for (label, ms) in INTERVALS {
+                    if ui.radio_value(&mut self.interval_ms, ms, label).clicked() {
+                        self.monitor.send(Command::SetInterval(Duration::from_millis(ms)));
+                    }
+                }
+            });
         });
     }
 
-    fn settings_menu(&mut self, ui: &mut egui::Ui) {
+    fn settings_menu(&mut self, ui: &mut egui::Ui, size: egui::Vec2) {
         let before = self.settings;
-        ui.menu_button(tr("Configurações"), |ui| {
+        MenuButton::from_button(egui::Button::new(tr("Configurações")).min_size(size)).ui(ui, |ui| {
             ui.weak(tr("Tema"));
             for theme in Theme::ALL {
                 ui.radio_value(&mut self.settings.theme, theme, theme.label());
@@ -136,27 +147,70 @@ impl App {
         ctx.request_repaint();
     }
 
-    fn status_bar(&self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            if let Some(s) = &self.snapshot {
-                let time = s.taken_at.get(11..19).unwrap_or_default();
-                ui.weak(
-                    t!("Última leitura às {0}, coletada em {1} ms", time.to_owned(), number(s.collect_ms, 1))
-                        .to_string(),
-                );
-                if self.paused {
-                    ui.colored_label(ui.visuals().warn_fg_color, tr("Pausado"));
-                }
-                if !s.errors.is_empty() {
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        format!("⚠ {}", t!("Falhas de coleta: {0}", s.errors.len())),
-                    )
-                    .on_hover_text(s.errors.iter().map(Text::to_string).collect::<Vec<_>>().join("\n"));
+    fn tab_content(&mut self, ui: &mut egui::Ui, snapshot: &Arc<Snapshot>) {
+        match self.tab {
+            Tab::Cpu => tabs::cpu::show(ui, snapshot, &mut self.state),
+            Tab::Caches => tabs::caches::show(ui, snapshot),
+            Tab::Mainboard => tabs::mainboard::show(ui, snapshot),
+            Tab::Memory => tabs::memory::show(ui, snapshot, &mut self.state),
+            Tab::Spd => tabs::spd::show(ui, snapshot, &mut self.state),
+            Tab::Graphics => tabs::graphics::show(ui, snapshot, &mut self.state),
+            Tab::Sensors => {
+                if tabs::sensors::show(ui, snapshot, &mut self.state) {
+                    self.monitor.send(Command::ResetStats);
                 }
             }
-        });
+            Tab::Bench => {
+                if tabs::bench::show(ui, snapshot, &mut self.state.bench) {
+                    self.tab = Tab::Report;
+                }
+            }
+            Tab::Report => {
+                let State { bench, report, .. } = &mut self.state;
+                tabs::report::show(ui, snapshot, bench.result(), report);
+            }
+        }
     }
+
+    /// Hora da última leitura e os avisos. Desenhado de baixo para cima.
+    fn status(&self, ui: &mut egui::Ui) {
+        let Some(s) = &self.snapshot else { return };
+        let time = s.taken_at.get(11..19).unwrap_or_default();
+        let small = |text: String| RichText::new(text).size(12.0);
+        ui.label(small(t!("Última leitura {0}", time.to_owned()).to_string()).weak())
+            .on_hover_text(t!("Coletada em {0} ms", number(s.collect_ms, 1)).to_string());
+        let warning = ui.visuals().warn_fg_color;
+        if self.paused {
+            ui.colored_label(warning, tr("Pausado"));
+        }
+        if !s.errors.is_empty() {
+            let text = small(format!("⚠ {}", t!("Falhas de coleta: {0}", s.errors.len()))).color(warning);
+            ui.label(text).on_hover_text(s.errors.iter().map(Text::to_string).collect::<Vec<_>>().join("\n"));
+        }
+    }
+}
+
+/// Item do menu lateral. Devolve `true` se foi escolhido.
+fn nav_item(ui: &mut egui::Ui, label: &str, selected: bool, height: f32) -> bool {
+    let size = egui::vec2(ui.available_width(), height);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, label));
+    let p = palette(ui);
+    let fill = match (selected, response.hovered() || response.has_focus()) {
+        (true, _) => p.button,
+        (false, true) => p.button.gamma_multiply(0.5),
+        (false, false) => egui::Color32::TRANSPARENT,
+    };
+    ui.painter().rect_filled(rect, 9.0, fill);
+    if response.has_focus() {
+        let stroke = egui::Stroke::new(1.0, p.blue.solid);
+        ui.painter().rect_stroke(rect, 9.0, stroke, egui::StrokeKind::Inside);
+    }
+    let (font, color) =
+        if selected { (bold_font(14.5), p.text) } else { (egui::FontId::proportional(14.5), p.muted) };
+    let at = rect.left_center() + egui::vec2(12.0, 0.0);
+    ui.painter().text(at, egui::Align2::LEFT_CENTER, label, font, color);
+    response.clicked()
 }
 
 impl eframe::App for App {
@@ -187,16 +241,19 @@ impl eframe::App for App {
             shots.update(ui.ctx());
             self.tab = shots.tab();
         }
-        egui::Panel::top("barra").show(ui, |ui| {
-            ui.add_space(4.0);
-            self.toolbar(ui);
-            ui.add_space(4.0);
-        });
+        let (width, sidebar) = (ui.available_width(), palette(ui).sidebar);
+        let narrow = width < 900.0;
+        egui::Panel::left("menu")
+            .resizable(false)
+            .show_separator_line(false)
+            .exact_size(if narrow { 164.0 } else { 204.0 })
+            .frame(egui::Frame::new().fill(sidebar).inner_margin(if narrow { 8 } else { 12 }))
+            .show(ui, |ui| self.sidebar(ui));
         if self.tab != Tab::Report {
             self.state.report.clear();
         }
-        egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
-        egui::CentralPanel::default().show(ui, |ui| {
+        let content = egui::Frame::new().fill(palette(ui).background);
+        egui::CentralPanel::default().frame(content).show(ui, |ui| {
             if let Some(e) = &self.fatal {
                 ui.colored_label(
                     ui.visuals().error_fg_color,
@@ -208,29 +265,10 @@ impl eframe::App for App {
                 ui.centered_and_justified(|ui| ui.spinner());
                 return;
             };
-            egui::ScrollArea::vertical().id_salt(self.tab.id()).auto_shrink(false).show(ui, |ui| match self
-                .tab
-            {
-                Tab::Cpu => tabs::cpu::show(ui, &snapshot, &mut self.state),
-                Tab::Caches => tabs::caches::show(ui, &snapshot),
-                Tab::Mainboard => tabs::mainboard::show(ui, &snapshot),
-                Tab::Memory => tabs::memory::show(ui, &snapshot, &mut self.state),
-                Tab::Spd => tabs::spd::show(ui, &snapshot, &mut self.state),
-                Tab::Graphics => tabs::graphics::show(ui, &snapshot, &mut self.state),
-                Tab::Sensors => {
-                    if tabs::sensors::show(ui, &snapshot, &mut self.state) {
-                        self.monitor.send(Command::ResetStats);
-                    }
-                }
-                Tab::Bench => {
-                    if tabs::bench::show(ui, &snapshot, &mut self.state.bench) {
-                        self.tab = Tab::Report;
-                    }
-                }
-                Tab::Report => {
-                    let State { bench, report, .. } = &mut self.state;
-                    tabs::report::show(ui, &snapshot, bench.result(), report);
-                }
+            let side = if narrow { 14 } else { 28 };
+            let margin = egui::Margin { left: side, right: side, top: 22, bottom: 8 };
+            egui::ScrollArea::vertical().id_salt(self.tab.id()).auto_shrink(false).show(ui, |ui| {
+                egui::Frame::new().inner_margin(margin).show(ui, |ui| self.tab_content(ui, &snapshot));
             });
         });
     }
@@ -242,7 +280,7 @@ mod tests {
 
     use super::*;
 
-    /// Desenha a barra e devolve onde está cada texto.
+    /// Desenha o menu lateral e devolve onde está cada texto.
     fn frame(ctx: &egui::Context, app: &mut App, events: Vec<Event>) -> Vec<(String, egui::Pos2)> {
         fn collect(shape: &Shape, out: &mut Vec<(String, egui::Pos2)>) {
             match shape {
@@ -252,11 +290,11 @@ mod tests {
             }
         }
         let input = RawInput {
-            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(860.0, 680.0))),
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 680.0))),
             events,
             ..Default::default()
         };
-        let mut output = ctx.run_ui(input, |ui| app.toolbar(ui));
+        let mut output = ctx.run_ui(input, |ui| app.sidebar(ui));
         output.textures_delta.clear();
         let mut texts = Vec::new();
         output.shapes.iter().for_each(|s| collect(&s.shape, &mut texts));

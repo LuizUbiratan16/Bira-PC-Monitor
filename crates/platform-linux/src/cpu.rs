@@ -8,7 +8,10 @@ use std::{
 
 use bira_core::{
     CollectError, Metric, Result,
-    cpu::{CacheInfo, CacheKind, CoreLive, CpuInfo, CpuLive, LogicalCpu, instruction_sets, x86_level},
+    cpu::{
+        CacheInfo, CacheKind, CoreLive, CpuInfo, CpuLive, LogicalCpu, instruction_sets, mark_core_kinds,
+        x86_level,
+    },
     cpu_names, t,
 };
 use bira_hardware_hal::CpuProvider;
@@ -26,6 +29,24 @@ fn cpu_dirs(root: &SysRoot) -> Vec<(usize, std::path::PathBuf)> {
         .collect()
 }
 
+/// CPUs dos cores eficientes: a PMU `cpu_atom` da Intel ou, no ARM, a menor capacidade.
+fn efficient_cpus(root: &SysRoot) -> BTreeSet<usize> {
+    let atom: BTreeSet<usize> = ["cpu_atom", "cpu_lowpower"]
+        .iter()
+        .filter_map(|pmu| read(&root.path(&format!("/sys/devices/{pmu}/cpus"))).ok())
+        .flat_map(|list| parse_cpu_list(&list))
+        .collect();
+    if !atom.is_empty() || !cfg!(target_arch = "aarch64") {
+        return atom;
+    }
+    let capacity: Vec<(usize, u32)> = cpu_dirs(root)
+        .into_iter()
+        .filter_map(|(cpu, dir)| Some((cpu, read_num(&dir.join("cpu_capacity")).ok()?)))
+        .collect();
+    let lowest = capacity.iter().map(|c| c.1).min();
+    capacity.into_iter().filter(|c| Some(c.1) == lowest).map(|c| c.0).collect()
+}
+
 fn read_topology(root: &SysRoot) -> Vec<LogicalCpu> {
     cpu_dirs(root)
         .into_iter()
@@ -33,7 +54,7 @@ fn read_topology(root: &SysRoot) -> Vec<LogicalCpu> {
             // CPUs offline não têm o diretório topology.
             let core = read_num(&dir.join("topology/core_id")).ok()?;
             let package = read_num(&dir.join("topology/physical_package_id")).unwrap_or(0);
-            Some(LogicalCpu { cpu, package, core })
+            Some(LogicalCpu { cpu, package, core, kind: None })
         })
         .collect()
 }
@@ -43,7 +64,7 @@ pub fn read_caches(root: &SysRoot) -> Vec<CacheInfo> {
     let mut caches: Vec<CacheInfo> = Vec::new();
     for (_, dir) in cpu_dirs(root) {
         for index in list(&dir.join("cache")) {
-            let Ok(cache) = read_cache(&index) else { continue };
+            let Ok(mut cache) = read_cache(&index) else { continue };
             let shared = read(&index.join("shared_cpu_list")).unwrap_or_default();
             if !seen.insert((cache.level, cache.kind, shared)) {
                 continue;
@@ -53,7 +74,10 @@ pub fn read_caches(root: &SysRoot) -> Vec<CacheInfo> {
                 (c.level, c.kind, c.size_kib, &c.ways, c.shared_by)
                     == (cache.level, cache.kind, cache.size_kib, &cache.ways, cache.shared_by)
             }) {
-                Some(same) => same.instances += 1,
+                Some(same) => {
+                    same.instances += 1;
+                    same.groups.append(&mut cache.groups);
+                }
                 None => caches.push(cache),
             }
         }
@@ -71,6 +95,7 @@ fn read_cache(dir: &Path) -> Result<CacheInfo> {
         "Instruction" => CacheKind::Instruction,
         _ => CacheKind::Unified,
     };
+    let cpus = read(&dir.join("shared_cpu_list")).map(|l| parse_cpu_list(&l)).unwrap_or_default();
     Ok(CacheInfo {
         level: read_num(&dir.join("level"))?,
         kind,
@@ -79,7 +104,8 @@ fn read_cache(dir: &Path) -> Result<CacheInfo> {
         ways: read_num(&dir.join("ways_of_associativity")).into(),
         sets: read_num(&dir.join("number_of_sets")).into(),
         line_bytes: read_num(&dir.join("coherency_line_size")).into(),
-        shared_by: read(&dir.join("shared_cpu_list")).map_or(1, |l| parse_cpu_list(&l).len().max(1)),
+        shared_by: cpus.len().max(1),
+        groups: if cpus.is_empty() { Vec::new() } else { vec![cpus] },
     })
 }
 
@@ -135,7 +161,9 @@ fn identify(proc: &ProcCpuInfo) -> (String, String) {
 
 pub fn read_info(root: &SysRoot) -> Result<CpuInfo> {
     let proc = parse_cpuinfo(&read(&root.path("/proc/cpuinfo"))?)?;
-    let topology = read_topology(root);
+    let mut topology = read_topology(root);
+    let caches = read_caches(root);
+    mark_core_kinds(&mut topology, &caches, &efficient_cpus(root));
     let cores = topology.iter().map(|t| (t.package, t.core)).collect::<BTreeSet<_>>().len();
     let sockets = topology.iter().map(|t| t.package).collect::<BTreeSet<_>>().len();
     let (cpuid_base, cpuid_bus) = if root.is_host() { cpuid_frequencies() } else { (None, None) };
@@ -203,7 +231,7 @@ pub fn read_info(root: &SysRoot) -> Result<CpuInfo> {
             t!("não se aplica a esta arquitetura"),
         ),
         instructions: instruction_sets(&proc.flags),
-        caches: read_caches(root),
+        caches,
         topology,
     })
 }

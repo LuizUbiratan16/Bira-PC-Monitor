@@ -118,11 +118,25 @@ Um ciclo espera cada coletor por até 3 s. Quem não responder fica como N/A, co
 | Bus | CPUID `0x16`, valor nominal |
 | Multiplicador | Clock do core mais rápido dividido pelo bus nominal |
 | Uso | Diferença entre duas leituras de `/proc/stat` |
-| Caches | `/sys/devices/system/cpu/cpu*/cache`, agrupando instâncias iguais |
+| Caches | `/sys/devices/system/cpu/cpu*/cache`, agrupando instâncias iguais. `groups` guarda quais threads dividem cada uma |
+| Tipo do core (P, E ou LP-E) | Linux: `/sys/devices/cpu_atom/cpus` e `cpu_lowpower/cpus`, ou `cpu_capacity` em ARM64. Windows: `EfficiencyClass`. Um core eficiente sem L3 conta como LP-E. Se todos forem iguais, fica vazio |
 
 ### Placa-mãe
 
-Fabricante, modelo, BIOS e gabinete vêm de `/sys/class/dmi/id`. Textos de fábrica como "To be filled by O.E.M." são tratados como não preenchidos. O Secure Boot vem da variável EFI, e o chipset e a host bridge vêm da classe PCI, com nomes do `pci.ids`.
+Fabricante, modelo, BIOS e gabinete vêm de `/sys/class/dmi/id`. Textos de fábrica como "To be filled by O.E.M." são tratados como não preenchidos. O Secure Boot vem da variável EFI, e o chipset e a host bridge vêm da classe PCI, com nomes do `pci.ids`. No Windows, tudo isso vem da tabela SMBIOS e do gerenciador de configuração.
+
+Os dispositivos da placa vêm destas fontes:
+
+| Dado | Windows | Linux |
+|---|---|---|
+| Wi-Fi, Ethernet, USB, armazenamento, NPU | Gerenciador de configuração e registro do driver | Classe PCI e `pci.ids` |
+| Padrão do Wi-Fi | `WlanGetInterfaceCapability` | Não lido |
+| Bluetooth e versão | Rádio USB e o código LMP que o driver registra | Não lido |
+| Codec de áudio | Barramentos `HDAUDIO` e `INTELAUDIO` | Só o controlador PCI |
+| TPM | SMBIOS tipo 43 ou o driver | `/sys/class/tpm` |
+| Slots e portas externas | SMBIOS tipos 9 e 8 | Não lidos, porque a tabela é restrita ao root |
+
+Slots e portas são os que o fabricante descreveu no firmware, e alguns descrevem mal. Bluetooth fora do USB, como em notebooks ARM, não é listado. Endereços MAC e nomes de redes não são lidos.
 
 ### Memória
 
@@ -137,7 +151,7 @@ O botão **Autorizar leitura única** executa `pkexec /usr/bin/cat` nessa tabela
 
 ## 5. GPUs
 
-Toda GPU no barramento PCI (classe `0x03`) é listada. O backend depende do driver:
+Toda GPU no barramento PCI (classe `0x03`) é listada. No Linux, o backend depende do driver:
 
 | Driver | Fonte das métricas |
 |---|---|
@@ -146,11 +160,25 @@ Toda GPU no barramento PCI (classe `0x03`) é listada. O backend depende do driv
 | `nvidia` | NVML; se não carregar, `nvidia-smi` |
 | Outros | Só PCI e hwmon |
 
-- **Uso na Intel:** soma o tempo ocupado dos processos do seu usuário e mostra a engine mais ocupada. Processos de outros usuários exigem root.
-- **Clock de 0 MHz na Intel:** é real; significa que o núcleo estava desligado por ociosidade (RC6).
+- **Uso na Intel (Linux):** soma o tempo ocupado dos processos do seu usuário e mostra a engine mais ocupada. Processos de outros usuários exigem root.
+- **Clock de 0 MHz na Intel (Linux):** é real; significa que o núcleo estava desligado por ociosidade (RC6).
 - **Vulkan:** fornece o nome comercial, a versão da API e, em placas dedicadas, a VRAM.
 - **CUDA, ROCm e OpenCL:** detectados pelas bibliotecas e arquivos instalados.
 - **GPU suspensa:** não é lida, porque a leitura a acordaria.
+
+No Windows, duas fontes se completam, sem administrador:
+
+| Fonte | O que fornece |
+|---|---|
+| Contadores do kernel (WDDM, pelas funções `D3DKMT*`), para qualquer fabricante | Uso, VRAM e memória compartilhada; se o driver informar, também clocks, temperatura e ventoinha |
+| Intel: IGCL, a `ControlLib.dll` que acompanha o driver | Clock atual e máximo, potência; em placas dedicadas, temperatura, ventoinha e limite de potência |
+| NVIDIA: NVML; se não carregar, `nvidia-smi` | As mesmas métricas do Linux |
+| Gerenciador de configuração e registro | Identificação, versão do driver, link PCIe, estado de energia e OpenCL |
+
+- **Uso:** é o da engine mais ocupada, como no Gerenciador de Tarefas, e soma todos os programas.
+- **Potência na Intel integrada:** é a média entre duas leituras do contador de energia do driver e cobre só o núcleo gráfico, não o processador inteiro.
+- **AMD:** não há biblioteca do fabricante integrada. A potência em watts e o limite ficam como N/A, porque o Windows só recebe do driver uma porcentagem.
+- **BARs:** não são lidas no Windows.
 
 ## 6. SPD
 
@@ -183,6 +211,12 @@ A aba Relatório congela um snapshot ao ser aberta. A página, o PDF e o JSON us
 ## 10. Interface e temas
 
 A interface usa egui com OpenGL e roda em X11 e Wayland. As peças comuns estão em `widgets.rs`, e cada aba tem um arquivo em `tabs/`.
+
+As abas ficam em um menu lateral, com o intervalo, a pausa e as configurações embaixo. As cores dos dois temas estão em `theme.rs`: azul para os cores P ou iguais, verde para os E e âmbar para os LP-E. Um teste confere o contraste. A fonte é a do sistema (Segoe UI no Windows, Noto Sans ou DejaVu Sans no Linux); sem ela, vale a que vem no egui.
+
+O mapa do chip (`chip.rs`) é montado com os dados lidos: um cartão para cada processador ou L3, os cores por tipo e por L2 dividida, e cada cache embaixo dos cores que a usam. Em CPUs AMD com mais de um L3, a partir do Zen 3, cada cartão se chama CCD. A aba CPU mostra nele o uso ou o clock de cada thread, e a aba Caches mostra os tamanhos.
+
+O layout se ajusta à janela, de 640×480 a telas grandes. O número de colunas sai da largura disponível (`cards`, `masonry` e `columns_for`, em `widgets.rs`), e os gráficos, as barras e as linhas dos sensores crescem para ocupar a altura que sobra. Quando o conteúdo não cabe, a aba rola.
 
 O tema pode ser claro, escuro ou o do sistema. No Linux, a biblioteca de janelas não informa o tema, então `system_theme.rs` consulta o portal XDG com o `gdbus` e depois acompanha o sinal de mudança. Sem preferência definida no sistema, usa o claro; sem resposta do portal, usa o escuro.
 
@@ -239,7 +273,8 @@ cargo test --workspace
 
 **Não conferido:**
 
-- GPUs AMD e NVIDIA, driver Intel `xe`, DDR3 e DDR5 em hardware real.
+- No Windows, GPUs AMD, NVIDIA e Intel dedicadas. A leitura foi conferida com a GPU integrada de um Core Ultra 7 165U: em repouso, uso e memória batem com os contadores de desempenho do Windows, e com carga o clock chegou a 2000 MHz e a potência a 8,6 W.
+- No Linux, GPUs AMD e NVIDIA, driver Intel `xe`, DDR3 e DDR5 em hardware real.
 - Os outros botões da interface com cliques, inclusive a leitura do SMBIOS com senha e a exportação pela janela. A exportação em si foi testada pela linha de comando.
 - A troca do tema do sistema foi testada com um sinal simulado, sem mudar o tema do desktop.
 
@@ -261,7 +296,7 @@ cargo test --workspace
 
 **Nova plataforma:** implemente as traits da HAL, monte um `Backend` e escolha-o em `crates/runtime`.
 
-**Nova GPU:** implemente `GpuProbe`, sobrescrevendo só o que o driver oferece, e associe-o ao nome do driver em `LinuxGpu::discover`.
+**Nova GPU:** implemente `GpuProbe`, sobrescrevendo só o que o driver oferece, e associe-o ao nome do driver em `LinuxGpu::discover` ou ao fabricante em `WindowsGpu::discover`.
 
 **Nova mensagem:** use `tr` ou `t!` com o texto em português e acrescente a linha em `catalog.rs`. O `cargo test` aponta o que faltar.
 

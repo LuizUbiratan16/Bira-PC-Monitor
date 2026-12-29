@@ -23,7 +23,8 @@ impl Vulkan {
         }
     }
 
-    fn fill(&self, dev: &PciDevice, info: &mut GpuInfo) {
+    /// Preenche a versão da API e, com ela, o nome, o tipo e a VRAM.
+    pub fn fill(&self, dev: &PciDevice, info: &mut GpuInfo) {
         #[cfg(not(feature = "vulkan"))]
         let _ = dev;
         #[cfg(feature = "vulkan")]
@@ -50,7 +51,7 @@ impl Vulkan {
     }
 }
 
-/// APIs de computação instaladas no sistema. Cada plataforma descobre o que há.
+/// APIs de computação instaladas no Linux.
 pub struct ComputeApis {
     pub vulkan: Vulkan,
     pub cuda: bool,

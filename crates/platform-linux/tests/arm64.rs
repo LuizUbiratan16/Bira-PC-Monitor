@@ -78,3 +78,25 @@ fn unknown_parts_and_bare_cpuinfo_are_not_blank() {
     let cpu = collect("processor : 0\n", 1, &[]).info.cpu.clone();
     assert_eq!((cpu.name.as_str(), cpu.vendor.as_str()), ("N/A", "N/A"));
 }
+
+#[cfg(not(target_arch = "aarch64"))]
+#[test]
+fn intel_hybrid_cores_and_shared_caches() {
+    use bira_core::cpu::CoreKind::{Efficiency, LowPower, Performance};
+    // Um P-core, um E-core na mesma L3 e um LP-E fora dela.
+    let shared = [("cpu0", "0-1"), ("cpu1", "0-1")];
+    let files: Vec<(String, &str)> = shared
+        .iter()
+        .flat_map(|(cpu, list)| {
+            let dir = format!("sys/devices/system/cpu/{cpu}/cache/index3");
+            [("level", "3"), ("type", "Unified"), ("size", "12288K"), ("shared_cpu_list", *list)]
+                .map(|(file, value)| (format!("{dir}/{file}"), value))
+        })
+        .chain([("sys/devices/cpu_atom/cpus".to_owned(), "1-2")])
+        .collect();
+    let extra: Vec<(&str, &str)> = files.iter().map(|(path, value)| (path.as_str(), *value)).collect();
+    let cpu = collect(include_str!("fixtures/cpuinfo-tigerlake.txt"), 3, &extra).info.cpu.clone();
+    let kinds: Vec<_> = cpu.topology.iter().map(|c| c.kind).collect();
+    assert_eq!(kinds, [Some(Performance), Some(Efficiency), Some(LowPower)]);
+    assert_eq!((cpu.caches.len(), cpu.caches[0].groups.clone()), (1, vec![vec![0, 1]]));
+}

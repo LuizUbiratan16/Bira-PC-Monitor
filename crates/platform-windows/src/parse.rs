@@ -1,10 +1,10 @@
 //! Formatos do Windows, interpretados a partir de bytes e textos já lidos.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::Duration};
 
 use bira_core::{
     Metric,
-    cpu::{CacheInfo, CacheKind, LogicalCpu},
+    cpu::{CacheInfo, CacheKind, LogicalCpu, mark_core_kinds},
     t,
 };
 
@@ -44,16 +44,28 @@ impl Topology {
     /// Lê os registros `SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX`, de tamanho variável.
     pub fn parse(mut data: &[u8]) -> Self {
         let (mut cores, mut packages, mut caches) = (Vec::new(), Vec::new(), Vec::new());
+        let mut classes = Vec::new();
         while let (Some(kind), Some(size)) = (dword(data, 0), dword(data, 4)) {
             let Some(record) = data.get(..size as usize).filter(|r| r.len() >= 8) else { break };
             match kind {
-                CORE => cores.push(masks(record, 30, 32)),
+                CORE => {
+                    cores.push(masks(record, 30, 32));
+                    classes.push(record.get(9).copied().unwrap_or(0));
+                }
                 PACKAGE => packages.push(masks(record, 30, 32)),
-                CACHE => caches.extend(cache(record)),
+                CACHE => caches.extend(cache(record).map(|c| (c, masks(record, 38, 40)))),
                 _ => {}
             }
             data = &data[size as usize..];
         }
+
+        // O Windows dá a cada core uma classe de eficiência, maior nos cores de desempenho. No ARM pode
+        // haver mais de uma classe de desempenho, então ali só a menor conta como eficiente.
+        let (lowest, highest) = (classes.iter().min().copied(), classes.iter().max().copied());
+        let is_efficient = |class: u8| {
+            lowest != highest
+                && if cfg!(target_arch = "aarch64") { Some(class) == lowest } else { Some(class) != highest }
+        };
 
         let mut widths = BTreeMap::<u16, usize>::new();
         for (group, mask) in cores.iter().flatten() {
@@ -79,12 +91,30 @@ impl Topology {
                             .position(|p| p.iter().any(|(g, m)| g == group && m >> bit & 1 == 1))
                             .unwrap_or(0) as i64,
                         core: core as i64,
+                        kind: None,
                     }
                 }));
             }
         }
         cpus.sort_by_key(|c| c.cpu);
-        Self { cpus, cores: cores.len(), sockets: packages.len(), caches: merge(caches), offsets }
+        let numbered = caches.into_iter().map(|(mut cache, masks): (CacheInfo, Vec<Mask>)| {
+            let list: Vec<usize> = masks
+                .iter()
+                .filter_map(|(group, mask)| Some((offsets.get(usize::from(*group))?, mask)))
+                .flat_map(|(offset, mask)| {
+                    (0..64).filter(move |b| mask >> b & 1 == 1).map(move |b| offset + b)
+                })
+                .collect();
+            if !list.is_empty() {
+                cache.groups = vec![list];
+            }
+            cache
+        });
+        let caches = merge(numbered.collect());
+        let efficient =
+            cpus.iter().filter(|c| is_efficient(classes[c.core as usize])).map(|c| c.cpu).collect();
+        mark_core_kinds(&mut cpus, &caches, &efficient);
+        Self { cpus, cores: cores.len(), sockets: packages.len(), caches, offsets }
     }
 }
 
@@ -130,15 +160,23 @@ fn cache(r: &[u8]) -> Option<CacheInfo> {
         sets: Metric::from_option(ways.and_then(|w| size.checked_div(w * line)), &unknown),
         line_bytes: Metric::from_option((line > 0).then_some(line), unknown),
         shared_by: masks(r, 38, 40).iter().map(|(_, m)| m.count_ones() as usize).sum::<usize>().max(1),
+        groups: Vec::new(),
     })
 }
 
 /// Junta as iguais. Em CPUs híbridas, P-cores e E-cores geram linhas separadas.
 fn merge(all: Vec<CacheInfo>) -> Vec<CacheInfo> {
     let mut caches: Vec<CacheInfo> = Vec::new();
-    for cache in all {
-        match caches.iter_mut().find(|c| CacheInfo { instances: 1, ..(*c).clone() } == cache) {
-            Some(same) => same.instances += 1,
+    for mut cache in all {
+        let same = |c: &&mut CacheInfo| {
+            CacheInfo { instances: 1, groups: Vec::new(), ..(**c).clone() }
+                == CacheInfo { groups: Vec::new(), ..cache.clone() }
+        };
+        match caches.iter_mut().find(same) {
+            Some(same) => {
+                same.instances += 1;
+                same.groups.append(&mut cache.groups);
+            }
             None => caches.push(cache),
         }
     }
@@ -199,8 +237,71 @@ pub fn busy_percent(before: (u64, u64, u64), after: (u64, u64, u64)) -> Option<f
     Some(100.0 * (total - idle) as f64 / total as f64)
 }
 
+/// Uso da engine mais ocupada, a partir do tempo ocupado de cada uma em unidades de 100 ns.
+///
+/// `None` se o driver reiniciou entre as leituras, quando os contadores recomeçam.
+pub fn busiest(before: &[i64], now: &[i64], elapsed: Duration) -> Option<f64> {
+    let elapsed = elapsed.as_secs_f64() * 1e7;
+    if elapsed <= 0.0 || before.len() != now.len() || before.iter().zip(now).any(|(b, n)| n < b) {
+        return None;
+    }
+    before
+        .iter()
+        .zip(now)
+        .map(|(b, n)| (n - b) as f64 / elapsed * 100.0)
+        .reduce(f64::max)
+        .map(|l| l.min(100.0))
+}
+
+/// Potência média entre duas leituras de `(segundos, joules)`.
+pub fn watts(before: (f64, f64), now: (f64, f64)) -> Option<f64> {
+    let (seconds, joules) = (now.0 - before.0, now.1 - before.1);
+    (seconds > 0.0 && joules >= 0.0).then_some(joules / seconds)
+}
+
+/// Link PCIe em texto, no mesmo formato do Linux. `speed` é a geração.
+pub fn pcie_link(speed: u32, width: u32) -> Option<String> {
+    let rate = match speed {
+        1 => "2.5",
+        2 => "5.0",
+        3 => "8.0",
+        4 => "16.0",
+        5 => "32.0",
+        6 => "64.0",
+        _ => return None,
+    };
+    (1..=32).contains(&width).then(|| format!("x{width} @ {rate} GT/s"))
+}
+
+/// Os quatro dígitos hexadecimais depois de `prefix` em um id de dispositivo.
+pub fn hex_after(id: &str, prefix: &str) -> Option<u32> {
+    let id = id.to_ascii_uppercase();
+    let at = id.find(prefix)? + prefix.len();
+    u32::from_str_radix(id.get(at..at + 4)?, 16).ok()
+}
+
+/// O padrão mais novo entre os tipos `DOT11_PHY_TYPE` que o adaptador aceita.
+pub fn wifi_standard(phys: &[i32]) -> Option<&'static str> {
+    match phys.iter().max()? {
+        11 => Some("Wi-Fi 7 (802.11be)"),
+        10 => Some("Wi-Fi 6 (802.11ax)"),
+        8 => Some("Wi-Fi 5 (802.11ac)"),
+        7 => Some("Wi-Fi 4 (802.11n)"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn device_ids_and_wifi_standards() {
+        assert_eq!(hex_after(r"USB\VID_8087&PID_0033\5&290E2439", "PID_"), Some(0x0033));
+        assert_eq!(hex_after(r"INTELAUDIO\FUNC_01&VEN_10EC&DEV_0236", "VEN_"), Some(0x10EC));
+        assert_eq!((hex_after("ACPI", "VEN_"), hex_after("VEN_1", "VEN_")), (None, None));
+        assert_eq!(wifi_standard(&[5, 6, 7, 4, 8, 10]), Some("Wi-Fi 6 (802.11ax)"));
+        assert_eq!((wifi_standard(&[]), wifi_standard(&[4])), (None, None));
+    }
+
     use super::*;
 
     fn affinity(group: u16, mask: usize) -> Vec<u8> {
@@ -255,8 +356,31 @@ mod tests {
         let summary: Vec<_> =
             t.caches.iter().map(|c| (c.level, c.size_kib, c.instances, c.shared_by)).collect();
         assert_eq!(summary, [(1, 48, 1, 2), (1, 32, 2, 1), (2, 2048, 2, 2), (3, 12288, 1, 4)]);
+        assert_eq!(t.caches[2].groups, [vec![0, 1], vec![2, 3]]);
+        assert!(t.cpus.iter().all(|c| c.kind.is_none()), "as classes são iguais");
         assert_eq!(t.caches[0].sets.value, Some(64));
         assert!(!t.caches[3].ways.is_available() && !t.caches[3].sets.is_available());
+    }
+
+    #[cfg(not(target_arch = "aarch64"))]
+    #[test]
+    fn efficiency_class_and_l3_separate_the_core_types() {
+        use bira_core::cpu::CoreKind::{Efficiency, LowPower, Performance};
+        let core = |class: u8, mask| {
+            let mut r = processor(CORE, 0, mask);
+            r[9] = class;
+            r
+        };
+        let data = [
+            core(1, 0b0011),
+            core(0, 0b0100),
+            core(0, 0b1000),
+            cache(3, 12, 12288, 0, 0b0111),
+            processor(PACKAGE, 0, 0b1111),
+        ]
+        .concat();
+        let kinds: Vec<_> = Topology::parse(&data).cpus.iter().map(|c| c.kind.unwrap()).collect();
+        assert_eq!(kinds, [Performance, Performance, Efficiency, LowPower]);
     }
 
     #[test]
@@ -334,5 +458,30 @@ mod tests {
         assert_eq!(busy_percent((100, 150, 50), (170, 230, 70)), Some(30.0));
         assert_eq!(busy_percent((100, 150, 50), (100, 150, 50)), None);
         assert_eq!(busy_percent((0, 10, 10), (500, 60, 60)), Some(0.0));
+    }
+
+    #[test]
+    fn gpu_load_is_the_busiest_engine() {
+        let second = Duration::from_secs(1);
+        assert_eq!(busiest(&[0, 100], &[2_500_000, 1_000_100], second), Some(25.0));
+        // O relógio do kernel e o do programa podem divergir um pouco.
+        assert_eq!(busiest(&[0], &[10_100_000], second), Some(100.0));
+        assert_eq!(busiest(&[500], &[10], second), None);
+        assert_eq!(busiest(&[0], &[10], Duration::ZERO), None);
+        assert_eq!(busiest(&[], &[], second), None);
+    }
+
+    #[test]
+    fn gpu_power_comes_from_the_energy_counter() {
+        assert_eq!(watts((10.0, 100.0), (12.0, 130.0)), Some(15.0));
+        assert_eq!(watts((10.0, 100.0), (10.0, 130.0)), None);
+        assert_eq!(watts((10.0, 100.0), (11.0, 2.0)), None);
+    }
+
+    #[test]
+    fn pcie_link_matches_the_linux_text() {
+        assert_eq!(pcie_link(4, 16).as_deref(), Some("x16 @ 16.0 GT/s"));
+        assert_eq!(pcie_link(0, 0), None);
+        assert_eq!(pcie_link(3, 0), None);
     }
 }

@@ -478,6 +478,7 @@ A UI só mudou na Sprint 7, com autorização, para compilar no Windows.
 | 5 | Um thread por coletor, prazos, `Limits`, `nvidia-smi` com prazo, sensor lento travado | Um coletor que atrasa passa a ser esperado só 100 ms, até voltar a responder |
 | 6 | ARM64 por `implementer` e `part`, nome pela árvore de dispositivos | A tabela de núcleos cobre os tipos comuns; os demais aparecem pelo código |
 | 7 | `platform-windows` com CPU, memória, placa, SMBIOS e PCI; UI no Windows; CI com a UI em Windows x86-64 e ARM64 | Detalhes abaixo |
+| 8 | GPU no Windows: uso, memória, clock, potência e identificação | D3DKMT no lugar de DXGI e PDH; detalhes abaixo |
 
 ### Sprint 7
 
@@ -509,5 +510,20 @@ A UI só mudou na Sprint 7, com autorização, para compilar no Windows.
 
 **Não testado:** hardware ARM64, AMD, NVIDIA e Intel `xe`; a janela não foi aberta para conferência visual; o caminho NVML não tem teste.
 
-**Pendente:** Sprints 8 a 11. A identificação inicial (`Source::open`) ainda não tem prazo: se travar, a janela fica carregando, mas fecha.
+**Pendente:** Sprints 9 a 11. A identificação inicial (`Source::open`) ainda não tem prazo: se travar, a janela fica carregando, mas fecha.
 
+### Sprint 8
+
+**Decisões:** as funções `D3DKMT*` da `gdi32` substituíram DXGI e PDH. Elas dão em uma só fonte o endereço PCI, o uso por engine e a memória, sem COM e sem o tempo de abertura dos contadores PDH, e servem para qualquer driver WDDM. Clock e potência da Intel vêm da IGCL (`ControlLib.dll`, instalada com o driver), carregada em runtime. A NVIDIA reaproveita `gpu-common`. Na AMD ficam só os contadores do Windows.
+
+**Arquivos:** `platform-windows/src/{gpu,kmt,igcl}.rs` são novos; `pci.rs` passou a guardar o nó do dispositivo, de onde saem o link PCIe e o estado de energia; `parse.rs` ganhou os cálculos de uso, potência e link; `gpu-common` abre o `nvidia-smi` sem janela de console.
+
+**Mudanças de contrato:** nenhuma na HAL. `bira-platform-windows` ganhou as features `nvidia` e `vulkan`, como no Linux.
+
+**Mudanças na UI:** saiu o aviso de que a GPU não era lida; a linha "Dispositivo DRM" só aparece no Linux.
+
+**Validado em hardware real:** Intel Graphics do Core Ultra 7 165U. Em repouso, uso (4,7 %) e memória (1092 MiB) batem com os contadores de desempenho do Windows. Com carga, uso de 95 %, 2000 MHz e 8,6 W. Cada leitura leva cerca de 0,5 ms.
+
+**Não testado:** GPUs AMD, NVIDIA e Intel dedicadas, máquinas com duas GPUs, GPU suspensa, reinício do driver e link PCIe. Os valores com carga não foram comparados com outra ferramenta.
+
+**Indisponível:** temperatura da iGPU, que o driver não informa; potência em watts na AMD; BARs.
