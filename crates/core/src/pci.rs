@@ -1,17 +1,11 @@
-//! Enumeração PCI por sysfs e nomes pelo `pci.ids` do sistema.
+//! Dispositivos PCI e a base de nomes `pci.ids`.
 
-use std::{collections::HashMap, path::PathBuf};
+use std::collections::HashMap;
 
 use serde::Serialize;
 
-use crate::{
-    SysRoot,
-    sysfs::{file_name, link_name, list, read, read_hex},
-};
-
 #[derive(Debug, Clone)]
 pub struct PciDevice {
-    pub path: PathBuf,
     /// Endereço no formato `0000:00:02.0`.
     pub address: String,
     pub class: u32,
@@ -21,25 +15,6 @@ pub struct PciDevice {
     pub subsystem_device: Option<u32>,
     pub revision: Option<u32>,
     pub driver: Option<String>,
-}
-
-pub fn enumerate(root: &SysRoot) -> Vec<PciDevice> {
-    list(&root.path("/sys/bus/pci/devices"))
-        .into_iter()
-        .filter_map(|path| {
-            Some(PciDevice {
-                address: file_name(&path),
-                class: read_hex(&path.join("class")).ok()?,
-                vendor: read_hex(&path.join("vendor")).ok()?,
-                device: read_hex(&path.join("device")).ok()?,
-                subsystem_vendor: read_hex(&path.join("subsystem_vendor")).ok(),
-                subsystem_device: read_hex(&path.join("subsystem_device")).ok(),
-                revision: read_hex(&path.join("revision")).ok(),
-                driver: link_name(&path.join("driver")),
-                path,
-            })
-        })
-        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -57,14 +32,6 @@ pub struct PciIds {
 }
 
 impl PciIds {
-    pub fn load(root: &SysRoot) -> Self {
-        ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids", "/usr/share/pci.ids"]
-            .iter()
-            .find_map(|p| read(&root.path(p)).ok())
-            .map(|text| Self::parse(&text))
-            .unwrap_or_default()
-    }
-
     pub fn parse(text: &str) -> Self {
         let mut ids = Self::default();
         let mut vendor = None;

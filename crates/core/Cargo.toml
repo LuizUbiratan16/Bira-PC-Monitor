@@ -1,29 +1,14 @@
 [package]
-name = "bira-pc-monitor-core"
-description = "Coletores de hardware do Bira PC Monitor (sem dependência de UI)"
+name = "bira-core"
+description = "Modelos, parsers, monitor e relatórios do Bira PC Monitor, sem plataforma"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
-[features]
-default = ["nvidia", "vulkan"]
-# NVML carregada em runtime; sem a biblioteca, cai para nvidia-smi.
-nvidia = ["dep:nvml-wrapper"]
-# Loader Vulkan carregado em runtime (dlopen).
-vulkan = ["dep:ash"]
-
 [dependencies]
-ash = { workspace = true, optional = true }
 chrono.workspace = true
 crossbeam-channel.workspace = true
-nvml-wrapper = { workspace = true, optional = true }
 pdf-writer.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-
-[target.'cfg(any(target_arch = "x86", target_arch = "x86_64"))'.dependencies]
-raw-cpuid.workspace = true
-
-[dev-dependencies]
-tempfile.workspace = true

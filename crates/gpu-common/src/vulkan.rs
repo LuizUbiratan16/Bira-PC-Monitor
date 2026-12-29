@@ -4,7 +4,7 @@ use std::ffi::CStr;
 
 use ash::vk;
 
-use crate::{i18n::Text, pci::PciDevice};
+use bira_core::{i18n::Text, pci::PciDevice, t};
 
 #[derive(Debug, Clone)]
 pub struct VulkanDevice {

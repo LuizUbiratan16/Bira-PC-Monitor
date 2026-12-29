@@ -1,0 +1,20 @@
+[package]
+name = "bira-gpu-common"
+description = "NVML, nvidia-smi e Vulkan, comuns a Linux e Windows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = ["nvidia", "vulkan"]
+# NVML carregada em runtime; sem a biblioteca, cai para nvidia-smi.
+nvidia = ["dep:nvml-wrapper"]
+# Loader Vulkan carregado em runtime (dlopen).
+vulkan = ["dep:ash"]
+
+[dependencies]
+ash = { workspace = true, optional = true }
+bira-core.workspace = true
+bira-hardware-hal.workspace = true
+nvml-wrapper = { workspace = true, optional = true }

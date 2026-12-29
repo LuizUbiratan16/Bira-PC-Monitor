@@ -126,10 +126,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
+name = "bira-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "crossbeam-channel",
+ "pdf-writer",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "bira-gpu-common"
+version = "0.1.0"
+dependencies = [
+ "ash",
+ "bira-core",
+ "bira-hardware-hal",
+ "nvml-wrapper",
+]
+
+[[package]]
 name = "bira-hardware-hal"
 version = "0.1.0"
 dependencies = [
- "bira-pc-monitor-core",
+ "bira-core",
  "serde_json",
 ]
 
@@ -150,13 +171,19 @@ dependencies = [
 name = "bira-pc-monitor-core"
 version = "0.1.0"
 dependencies = [
- "ash",
- "chrono",
- "crossbeam-channel",
- "nvml-wrapper",
- "pdf-writer",
+ "bira-core",
+ "bira-hardware-hal",
+ "bira-platform-linux",
+]
+
+[[package]]
+name = "bira-platform-linux"
+version = "0.1.0"
+dependencies = [
+ "bira-core",
+ "bira-gpu-common",
+ "bira-hardware-hal",
  "raw-cpuid",
- "serde",
  "serde_json",
  "tempfile",
 ]

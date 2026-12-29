@@ -4,7 +4,7 @@ use std::{
     str::FromStr,
 };
 
-use crate::{CollectError, Result};
+use bira_core::{CollectError, Result, t};
 
 /// Raiz de `/proc` e `/sys`. Os testes apontam para um diretório de fixtures.
 #[derive(Debug, Clone)]

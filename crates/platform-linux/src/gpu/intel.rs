@@ -1,8 +1,15 @@
 use std::time::Instant;
 
-use super::{GpuInfo, GpuLive, GpuPaths, GpuProbe, fdinfo::Scanner};
+use bira_core::{
+    Metric,
+    gpu::{GpuInfo, GpuLive},
+    t,
+};
+use bira_hardware_hal::GpuProbe;
+
+use super::{GpuPaths, fdinfo::Scanner};
 use crate::{
-    Metric, SysRoot,
+    SysRoot,
     sysfs::{list, read_num},
 };
 

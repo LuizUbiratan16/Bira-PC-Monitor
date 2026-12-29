@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-bira-core = { path = "../core", package = "bira-pc-monitor-core", default-features = false }
+bira-core.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

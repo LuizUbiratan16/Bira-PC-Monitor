@@ -2,18 +2,25 @@
 
 use std::{path::PathBuf, process::Command, time::Instant};
 
-use super::{GpuInfo, GpuLive, GpuPaths, GpuProbe};
-use crate::{CollectError, Metric, Result, SysRoot};
+use bira_core::{
+    CollectError, Metric, Result,
+    gpu::{GpuInfo, GpuLive},
+    t,
+};
+use bira_hardware_hal::GpuProbe;
 
-pub fn probe(root: &SysRoot, paths: &GpuPaths) -> Box<dyn GpuProbe> {
+/// NVML se a biblioteca carregar; senão, o `nvidia-smi` do `PATH`.
+pub fn probe(address: &str) -> Box<dyn GpuProbe> {
     #[cfg(feature = "nvidia")]
-    if root.is_host()
-        && let Ok(nvml) = nvml_wrapper::Nvml::init()
-    {
-        return Box::new(nvml_probe::NvmlProbe::new(nvml, paths.address.clone()));
+    if let Ok(nvml) = nvml_wrapper::Nvml::init() {
+        return Box::new(nvml_probe::NvmlProbe::new(nvml, address.to_owned()));
     }
-    let program = if root.is_host() { PathBuf::from("nvidia-smi") } else { root.path("/usr/bin/nvidia-smi") };
-    Box::new(SmiProbe { program, address: paths.address.clone() })
+    smi_probe(PathBuf::from("nvidia-smi"), address)
+}
+
+/// Só o `nvidia-smi`, no caminho dado.
+pub fn smi_probe(program: PathBuf, address: &str) -> Box<dyn GpuProbe> {
+    Box::new(SmiProbe { program, address: address.to_owned() })
 }
 
 fn no_hotspot() -> Metric<f64> {

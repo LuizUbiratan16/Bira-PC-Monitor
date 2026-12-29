@@ -12,7 +12,7 @@ use std::{
 
 use crate::{
     SysRoot,
-    linux::parse::{Client, busiest_engine, parse_fdinfo},
+    parse::{Client, busiest_engine, parse_fdinfo},
 };
 
 pub struct Usage {

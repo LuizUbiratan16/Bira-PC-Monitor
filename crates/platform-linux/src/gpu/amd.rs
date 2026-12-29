@@ -1,9 +1,15 @@
 use std::time::Instant;
 
-use super::{GpuInfo, GpuLive, GpuPaths, GpuProbe};
-use crate::{
+use bira_core::{
     CollectError, Metric, Result,
-    linux::parse::{Dpm, parse_dpm},
+    gpu::{GpuInfo, GpuLive},
+    t,
+};
+use bira_hardware_hal::GpuProbe;
+
+use super::GpuPaths;
+use crate::{
+    parse::{Dpm, parse_dpm},
     sysfs::{list, read, read_num},
 };
 

@@ -10,7 +10,7 @@ const CPUINFO: &str = include_str!("../fixtures/cpuinfo-tigerlake.txt");
 const MEMINFO: &str = include_str!("../fixtures/meminfo.txt");
 const FDINFO: &str = include_str!("../fixtures/fdinfo-i915.txt");
 const RESOURCE: &str = include_str!("../fixtures/resource-tgl-igpu.txt");
-const SPD: &[u8] = include_bytes!("../fixtures/spd-ddr4-sodimm.bin");
+const SPD: &[u8] = include_bytes!("../../../core/tests/fixtures/spd-ddr4-sodimm.bin");
 
 const PCI_IDS: &str = "1002  Advanced Micro Devices, Inc. [AMD/ATI]
 \t73bf  Navi 21 [Radeon RX 6900 XT]

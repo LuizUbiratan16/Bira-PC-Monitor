@@ -1,6 +1,13 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/hardware-hal", "crates/ui"]
+members = [
+    "crates/core",
+    "crates/gpu-common",
+    "crates/hardware-hal",
+    "crates/platform-linux",
+    "crates/runtime",
+    "crates/ui",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,7 +16,11 @@ rust-version = "1.95"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
-bira-pc-monitor-core = { path = "crates/core", default-features = false }
+bira-core = { path = "crates/core" }
+bira-gpu-common = { path = "crates/gpu-common", default-features = false }
+bira-hardware-hal = { path = "crates/hardware-hal" }
+bira-pc-monitor-core = { path = "crates/runtime", default-features = false }
+bira-platform-linux = { path = "crates/platform-linux", default-features = false }
 anyhow = "1"
 ash = { version = "0.38", default-features = false, features = ["loaded", "std"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

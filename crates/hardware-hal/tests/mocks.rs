@@ -3,8 +3,8 @@
 use std::time::{Duration, Instant};
 
 use bira_core::{
-    CollectError, Metric, Result, SysRoot,
-    board::{self, BoardInfo},
+    CollectError, Metric, Result,
+    board::BoardInfo,
     collect_once,
     cpu::{CoreLive, CpuInfo, CpuLive},
     gpu::{GpuInfo, GpuLive},
@@ -16,9 +16,8 @@ use bira_core::{
 };
 use bira_hardware_hal::*;
 
-/// Modelos sem dados, obtidos de uma coleta sobre um diretório quase vazio.
-fn empty_models() -> (CpuInfo, BoardInfo) {
-    let cpu = CpuInfo {
+fn cpu_info() -> CpuInfo {
+    CpuInfo {
         name: "CPU falsa".into(),
         vendor: "Teste".into(),
         architecture: "mock".into(),
@@ -43,9 +42,7 @@ fn empty_models() -> (CpuInfo, BoardInfo) {
         instructions: Vec::new(),
         caches: Vec::new(),
         topology: Vec::new(),
-    };
-    let nowhere = SysRoot::isolated("/nao/existe");
-    (cpu, board::read_info(&nowhere, &[], &Default::default()))
+    }
 }
 
 struct Cpu {
@@ -54,7 +51,7 @@ struct Cpu {
 
 impl CpuProvider for Cpu {
     fn info(&mut self) -> Result<CpuInfo> {
-        Ok(empty_models().0)
+        Ok(cpu_info())
     }
 
     fn sample(&mut self, _: Instant) -> Result<CpuLive> {
@@ -94,7 +91,7 @@ impl FirmwareProvider for Firmware {
         Err(CollectError::Permission { path: "SMBIOS".into() })
     }
     fn board(&mut self, _: &[PciDevice]) -> BoardInfo {
-        empty_models().1
+        BoardInfo::unavailable(Text::raw("mock"))
     }
 }
 

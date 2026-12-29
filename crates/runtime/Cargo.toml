@@ -1,0 +1,19 @@
+[package]
+name = "bira-pc-monitor-core"
+description = "Fachada do Bira PC Monitor: o core e a plataforma do sistema de destino"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = ["nvidia", "vulkan"]
+nvidia = ["bira-platform-linux/nvidia"]
+vulkan = ["bira-platform-linux/vulkan"]
+
+[dependencies]
+bira-core.workspace = true
+bira-hardware-hal.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+bira-platform-linux = { workspace = true }

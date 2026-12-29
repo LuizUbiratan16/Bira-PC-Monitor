@@ -5,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use crate::{CollectError, Metric, Result, memory::MemoryLive, pci::Bar};
+use bira_core::{CollectError, Metric, Result, memory::MemoryLive, pci::Bar, t};
 
 /// Campos de `/proc/cpuinfo` usados aqui.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -284,16 +284,16 @@ pub fn busiest_engine(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
+    use bira_core::{
         cpu::{instruction_sets, x86_level},
         cpu_names,
     };
 
-    const TIGER_LAKE: &str = include_str!("../../tests/fixtures/cpuinfo-tigerlake.txt");
+    const TIGER_LAKE: &str = include_str!("../tests/fixtures/cpuinfo-tigerlake.txt");
 
     #[test]
     fn parses_arm64_cpuinfo() {
-        let info = parse_cpuinfo(include_str!("../../tests/fixtures/cpuinfo-arm64-cortex-a76.txt")).unwrap();
+        let info = parse_cpuinfo(include_str!("../tests/fixtures/cpuinfo-arm64-cortex-a76.txt")).unwrap();
         assert_eq!(info.threads, 4);
         assert!(instruction_sets(&info.flags).iter().any(|i| i == "NEON"));
         assert_eq!(x86_level(&info.flags), None);
@@ -338,7 +338,7 @@ mod tests {
 
     #[test]
     fn meminfo() {
-        let text = include_str!("../../tests/fixtures/meminfo.txt");
+        let text = include_str!("../tests/fixtures/meminfo.txt");
         let live = live_from(&parse_meminfo(text).unwrap());
         assert_eq!(live.total_mib.value.unwrap().round(), 23761.0);
         assert!((live.used_percent.value.unwrap() - 26.14).abs() < 0.01);
@@ -355,7 +355,7 @@ mod tests {
 
     #[test]
     fn bars_from_real_resource() {
-        let bars = parse_bars(include_str!("../../tests/fixtures/resource-tgl-igpu.txt"));
+        let bars = parse_bars(include_str!("../tests/fixtures/resource-tgl-igpu.txt"));
         // A BAR4 é de I/O e fica de fora.
         assert_eq!(
             bars,
@@ -375,7 +375,7 @@ mod tests {
         assert_eq!(parse_dpm(""), None);
     }
 
-    const I915: &str = include_str!("../../tests/fixtures/fdinfo-i915.txt");
+    const I915: &str = include_str!("../tests/fixtures/fdinfo-i915.txt");
 
     #[test]
     fn i915_fdinfo() {

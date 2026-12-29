@@ -1,16 +1,6 @@
-use std::time::Instant;
-
 use serde::Serialize;
 
-use crate::{
-    Collector, Live, Metric, Result, SysRoot,
-    i18n::Text,
-    linux::parse::{live_from, parse_meminfo},
-    sensors::{Kind, Reading},
-    smbios::SmbiosMemory,
-    spd::SpdReport,
-    sysfs::read,
-};
+use crate::{Metric, Result, i18n::Text, smbios::SmbiosMemory, spd::SpdReport};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MemoryInfo {
@@ -38,11 +28,6 @@ pub struct MemoryLive {
     pub used_percent: Metric<f64>,
     pub swap_total_mib: Metric<f64>,
     pub swap_used_mib: Metric<f64>,
-}
-
-/// RAM que o sistema operacional enxerga.
-pub fn read_usable_mib(root: &SysRoot) -> Metric<u64> {
-    read(&root.path("/proc/meminfo")).and_then(|t| parse_meminfo(&t).map(|m| m["MemTotal"] / 1024)).into()
 }
 
 /// Junta o que o sistema, o SPD e o SMBIOS sabem sobre a memória.
@@ -104,35 +89,6 @@ pub fn build_info(usable_mib: Metric<u64>, spd: &SpdReport, smbios: Result<Smbio
             )),
         },
         smbios: smbios.into(),
-    }
-}
-
-pub struct MemoryCollector {
-    root: SysRoot,
-}
-
-impl MemoryCollector {
-    pub fn new(root: SysRoot) -> Self {
-        Self { root }
-    }
-}
-
-impl Collector for MemoryCollector {
-    fn name(&self) -> Text {
-        t!("Memória")
-    }
-
-    fn collect(&mut self, _now: Instant, out: &mut Live) -> Result<()> {
-        let text = read(&self.root.path("/proc/meminfo"))?;
-        out.memory = live_from(&parse_meminfo(&text)?);
-        out.readings.push(Reading::new(
-            "mem.used",
-            t!("Memória"),
-            t!("Uso da RAM"),
-            Kind::Load,
-            out.memory.used_percent.clone(),
-        ));
-        Ok(())
     }
 }
 

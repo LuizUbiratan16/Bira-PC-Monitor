@@ -9,7 +9,8 @@ mod fixture_tree;
 
 use std::{path::Path, time::Duration};
 
-use bira_pc_monitor_core::{SysRoot, collect_once, report};
+use bira_core::{collect_once, report};
+use bira_platform_linux::SysRoot;
 
 #[test]
 fn linux_snapshot_matches_the_golden_file() {
@@ -31,7 +32,12 @@ fn linux_snapshot_matches_the_golden_file() {
     if std::env::var_os("UPDATE_GOLDEN").is_some() {
         std::fs::write(&path, &got).unwrap();
     }
-    let want = std::fs::read_to_string(&path).expect("gere com UPDATE_GOLDEN=1");
+    let mut want = std::fs::read_to_string(&path).expect("gere com UPDATE_GOLDEN=1");
+    let mut got = got;
+    // Sem a feature, o motivo da falta do Vulkan é outro; o resto precisa ser igual.
+    if !cfg!(feature = "vulkan") {
+        (got, want) = (without_vulkan(&got), without_vulkan(&want));
+    }
     let differs = got.lines().zip(want.lines()).position(|(a, b)| a != b);
     assert!(
         got == want,
@@ -40,4 +46,12 @@ fn linux_snapshot_matches_the_golden_file() {
         differs.map_or("", |i| got.lines().nth(i).unwrap()),
         differs.map_or("", |i| want.lines().nth(i).unwrap()),
     );
+}
+
+fn without_vulkan(json: &str) -> String {
+    let mut json: serde_json::Value = serde_json::from_str(json).unwrap();
+    for gpu in json["static"]["gpus"].as_array_mut().unwrap() {
+        gpu.as_object_mut().unwrap().remove("vulkan");
+    }
+    serde_json::to_string_pretty(&json).unwrap() + "\n"
 }

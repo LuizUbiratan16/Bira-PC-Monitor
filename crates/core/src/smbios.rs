@@ -4,7 +4,7 @@
 
 use serde::Serialize;
 
-use crate::{CollectError, Result, SysRoot, i18n::Text};
+use crate::{CollectError, Result, i18n::Text};
 
 pub const TABLE_PATH: &str = "/sys/firmware/dmi/tables/DMI";
 
@@ -67,12 +67,6 @@ fn channel_name(text: &str) -> Option<String> {
         .collect();
     let id = id.split("DIMM").next().unwrap_or_default();
     (!id.is_empty()).then(|| format!("{}{id}", &upper[..at]))
-}
-
-pub fn read(root: &SysRoot) -> Result<SmbiosMemory> {
-    let path = root.path(TABLE_PATH);
-    let bytes = std::fs::read(&path).map_err(|e| CollectError::io(&path, &e))?;
-    parse(&bytes)
 }
 
 pub fn parse(table: &[u8]) -> Result<SmbiosMemory> {

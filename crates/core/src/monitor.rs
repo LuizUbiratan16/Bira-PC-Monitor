@@ -8,14 +8,7 @@ use std::{
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, bounded, unbounded};
 
 use crate::{
-    CollectError, Collector, Live, Result, Snapshot, StaticInfo, SysRoot, board,
-    cpu::{self, CpuCollector},
-    gpu::GpuCollector,
-    i18n::Text,
-    memory::{self, MemoryCollector},
-    pci::{self, PciIds},
-    sensors::{HwmonCollector, RaplCollector, Tracker},
-    smbios, spd,
+    CollectError, Collector, Live, Result, Snapshot, StaticInfo, i18n::Text, memory, sensors::Tracker, smbios,
 };
 
 #[derive(Debug, Clone)]
@@ -32,35 +25,6 @@ pub enum Command {
 pub trait Source: Send + 'static {
     /// Identifica o hardware e cria os coletores. Executado uma vez, na thread de coleta.
     fn open(self) -> Result<(StaticInfo, Vec<Box<dyn Collector>>)>;
-}
-
-impl Source for SysRoot {
-    fn open(self) -> Result<(StaticInfo, Vec<Box<dyn Collector>>)> {
-        let root = self;
-        let cpu = cpu::read_info(&root)?;
-        let ids = PciIds::load(&root);
-        let devices = pci::enumerate(&root);
-        let spd = spd::read_all(&root);
-        let usable_mib = memory::read_usable_mib(&root);
-        let memory = memory::build_info(usable_mib, &spd, smbios::read(&root));
-        let (gpu, gpus) = GpuCollector::discover(&root, &devices, &ids);
-        let collectors: Vec<Box<dyn Collector>> = vec![
-            Box::new(CpuCollector::new(root.clone(), &cpu)),
-            Box::new(MemoryCollector::new(root.clone())),
-            Box::new(gpu),
-            Box::new(HwmonCollector::new(root.clone())),
-            Box::new(RaplCollector::new(&root)),
-        ];
-        let info = StaticInfo {
-            kernel: cpu::kernel_release(&root),
-            board: board::read_info(&root, &devices, &ids),
-            cpu,
-            memory,
-            spd,
-            gpus,
-        };
-        Ok((info, collectors))
-    }
 }
 
 /// Thread de coleta. Encerra quando este valor é descartado.
@@ -240,69 +204,4 @@ pub fn collect_once(source: impl Source, samples: u32, interval: Duration) -> Re
         snapshot = engine.tick();
     }
     Ok(snapshot)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    struct Broken;
-    impl Collector for Broken {
-        fn name(&self) -> Text {
-            Text::raw("defeituoso")
-        }
-        fn collect(&mut self, _: Instant, _: &mut Live) -> Result<()> {
-            panic!("estouro")
-        }
-    }
-
-    /// Só `/proc`: simula um contêiner sem `/sys`.
-    fn bare_root() -> tempfile::TempDir {
-        let tmp = tempfile::tempdir().unwrap();
-        let proc = tmp.path().join("proc");
-        std::fs::create_dir_all(&proc).unwrap();
-        std::fs::write(proc.join("cpuinfo"), include_str!("../tests/fixtures/cpuinfo-tigerlake.txt"))
-            .unwrap();
-        std::fs::write(proc.join("meminfo"), include_str!("../tests/fixtures/meminfo.txt")).unwrap();
-        std::fs::write(proc.join("stat"), "cpu  1 0 1 8 0 0 0 0\ncpu0 1 0 1 8 0 0 0 0\n").unwrap();
-        tmp
-    }
-
-    #[test]
-    fn missing_sysfs_and_panics_do_not_stop_the_tick() {
-        let tmp = bare_root();
-        let mut engine = Engine::new(SysRoot::new(tmp.path())).unwrap();
-        engine.collectors.insert(0, Box::new(Broken));
-        let s = engine.tick();
-        assert!(s.errors.iter().any(|e| e.to_string().contains("estouro")));
-        assert!(s.memory.total_mib.is_available());
-        assert_eq!(s.cpu.cores[0].mhz.note, Some(t!("lido de /proc/cpuinfo")));
-        assert!(!s.info.board.vendor.is_available());
-        assert!(!s.info.cpu.tdp_w.is_available());
-    }
-
-    #[test]
-    fn thread_publishes_pauses_and_stops() {
-        let tmp = bare_root();
-        let m = Monitor::spawn(SysRoot::new(tmp.path()), Duration::from_millis(100), || {}).unwrap();
-        thread::sleep(Duration::from_millis(1500));
-        let first = m.latest().expect("nenhum snapshot").sequence;
-        m.send(Command::SetPaused(true));
-        thread::sleep(Duration::from_millis(300));
-        m.latest();
-        thread::sleep(Duration::from_millis(300));
-        assert!(m.latest().is_none());
-        m.send(Command::SetPaused(false));
-        thread::sleep(Duration::from_millis(300));
-        assert!(m.latest().unwrap().sequence > first);
-        drop(m);
-    }
-
-    #[test]
-    fn startup_failure_is_reported() {
-        let tmp = tempfile::tempdir().unwrap();
-        let m = Monitor::spawn(SysRoot::new(tmp.path()), Duration::from_millis(100), || {}).unwrap();
-        thread::sleep(Duration::from_millis(300));
-        assert!(m.startup_error().unwrap().to_string().contains("cpuinfo"));
-    }
 }

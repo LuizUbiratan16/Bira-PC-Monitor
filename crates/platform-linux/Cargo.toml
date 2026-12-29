@@ -1,0 +1,24 @@
+[package]
+name = "bira-platform-linux"
+description = "Coleta de hardware do Bira PC Monitor no Linux"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = ["nvidia", "vulkan"]
+nvidia = ["bira-gpu-common/nvidia"]
+vulkan = ["bira-gpu-common/vulkan"]
+
+[dependencies]
+bira-core.workspace = true
+bira-gpu-common.workspace = true
+bira-hardware-hal.workspace = true
+
+[target.'cfg(any(target_arch = "x86", target_arch = "x86_64"))'.dependencies]
+raw-cpuid.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
