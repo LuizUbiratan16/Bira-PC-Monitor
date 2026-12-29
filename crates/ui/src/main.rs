@@ -14,9 +14,10 @@ use std::{path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use bira_pc_monitor_core::{
-    Platform, bench, collect_once,
+    Platform, bench, collect_once, gpu_bench,
     i18n::{self, Language, language, tr},
-    report, t,
+    report::{self, Benches},
+    t,
 };
 use eframe::egui;
 
@@ -31,6 +32,7 @@ struct Args {
     version: bool,
     report: Option<PathBuf>,
     bench: bool,
+    gpu_bench: bool,
     screenshots: Option<PathBuf>,
 }
 
@@ -43,6 +45,7 @@ fn parse_args(settings: &mut Settings) -> Result<Args> {
             "-h" | "--help" => args.help = true,
             "-V" | "--version" => args.version = true,
             "--bench" => args.bench = true,
+            "--gpu-bench" => args.gpu_bench = true,
             "--report" => {
                 let known = |p: &PathBuf| {
                     p.as_os_str() == "-" || p.extension().is_some_and(|e| e == "json" || e == "pdf")
@@ -83,7 +86,7 @@ fn main() -> Result<()> {
         println!("bira-pc-monitor {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
-    if args.report.is_some() || args.bench {
+    if args.report.is_some() || args.bench || args.gpu_bench {
         return headless(&args);
     }
     #[cfg(windows)]
@@ -121,25 +124,33 @@ fn hide_own_console() {
 }
 
 fn headless(args: &Args) -> Result<()> {
-    let result = if args.bench {
-        eprintln!("{}", t!("Benchmark em andamento, cerca de {0} s...", 2 * tabs::bench::PHASE.as_secs()));
-        Some(bench::run(tabs::bench::PHASE, &bench::Control::default())?)
-    } else {
-        None
-    };
+    let mut benches = Benches::default();
+    let phase = tabs::bench::PHASE;
+    if args.bench {
+        eprintln!("{}", t!("Benchmark em andamento, cerca de {0} s...", 2 * phase.as_secs()));
+        benches.cpu = Some(bench::run(phase, &bench::Control::default())?);
+    }
+    let gather = || collect_once(Platform::default(), 2, Duration::from_secs(1));
+    if args.gpu_bench {
+        let phase = tabs::bench::GPU_PHASE;
+        // A primeira GPU, que é a que a aba Gráficos abre.
+        let snapshot = gather()?;
+        let gpu = snapshot.info.gpus.first().context(tr("Nenhuma GPU encontrada no barramento PCI."))?;
+        let seconds = gpu_bench::PHASES as u64 * phase.as_secs();
+        eprintln!("{}", t!("Benchmark em andamento, cerca de {0} s...", seconds));
+        benches.gpu = Some(gpu_bench::run(gpu, phase, &bench::Control::default(), |_| {})?);
+    }
     let Some(path) = &args.report else {
-        if let Some(r) = result {
-            println!("{}", serde_json::to_string_pretty(&r)?);
-        }
+        println!("{}", serde_json::to_string_pretty(&benches)?);
         return Ok(());
     };
-    let snapshot = collect_once(Platform::default(), 2, Duration::from_secs(1))?;
+    let snapshot = gather()?;
     if path.as_os_str() == "-" {
-        println!("{}", report::to_json(&snapshot, result.as_ref())?);
+        println!("{}", report::to_json(&snapshot, &benches)?);
         return Ok(());
     }
     let format = if path.extension().is_some_and(|e| e == "pdf") { Format::Pdf } else { Format::Json };
-    export::write_new(path, format, &snapshot, result.as_ref())?;
+    export::write_new(path, format, &snapshot, &benches)?;
     println!("{}", t!("Relatório salvo em {0}", path.display().to_string()));
     Ok(())
 }

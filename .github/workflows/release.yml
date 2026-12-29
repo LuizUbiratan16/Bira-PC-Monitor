@@ -1,0 +1,80 @@
+name: Pacotes
+
+# Gera o MSI e o zip do Windows e o tar.gz do Linux. Roda sob demanda, em tags de versão e
+# quando algo do empacotamento muda. Só a tag cria uma release, e como rascunho.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    paths: ["packaging/**", "instalar.sh", ".github/workflows/release.yml"]
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: MSI (Windows x64)
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: ./packaging/windows/build-msi.ps1
+        shell: pwsh
+      - name: Instala o MSI, roda o programa instalado e desinstala
+        shell: pwsh
+        run: |
+          $msi = (Get-Item dist\*.msi).FullName
+          $p = Start-Process msiexec -Wait -PassThru -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart'
+          if ($p.ExitCode -ne 0) { throw "instalação falhou: $($p.ExitCode)" }
+          $exe = "$env:ProgramFiles\Bira PC Monitor\bira-pc-monitor.exe"
+          $p = Start-Process $exe -Wait -PassThru -ArgumentList '--report', 'fumaca.json'
+          if ($p.ExitCode -ne 0 -or -not (Test-Path fumaca.json)) { throw 'o programa instalado falhou' }
+          $p = Start-Process msiexec -Wait -PassThru -ArgumentList '/x', "`"$msi`"", '/qn', '/norestart'
+          if ($p.ExitCode -ne 0 -or (Test-Path $exe)) { throw 'desinstalação falhou' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*
+          if-no-files-found: error
+
+  linux:
+    name: tar.gz (Linux x86_64)
+    # A distribuição mais antiga disponível, para o executável rodar em mais máquinas.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: ./packaging/linux/empacotar.sh
+      - name: Instala a partir do pacote, roda e remove
+        run: |
+          mkdir teste && tar -C teste -xzf dist/*.tar.gz
+          export HOME="$PWD/teste/home"
+          teste/bira-pc-monitor-*/instalar.sh
+          "$HOME/.local/bin/bira-pc-monitor" --report - > /dev/null
+          teste/bira-pc-monitor-*/instalar.sh --remover
+          test ! -e "$HOME/.local/bin/bira-pc-monitor"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: rascunho de release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --draft --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

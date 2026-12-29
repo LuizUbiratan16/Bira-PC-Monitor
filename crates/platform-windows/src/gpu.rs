@@ -219,6 +219,9 @@ impl GpuProbe for WindowsGpuProbe {
             complete(slot, Metric::na(&missing));
         }
         live.link_current = self.link(pci::Link::Current);
+        if !live.throttle.is_available() {
+            live.throttle = Metric::na(t!("o driver da GPU não informa este dado"));
+        }
     }
 }
 
@@ -246,7 +249,8 @@ fn identify(entry: &Entry) -> GpuInfo {
         Err(e) => Metric::na(e),
     };
     let missing = || t!("o Windows não informa este dado");
-    GpuInfo {
+    let unknown = || Metric::na(t!("o driver da GPU não informa este dado"));
+    let mut info = GpuInfo {
         name: entry.name.clone().unwrap_or_else(|| format!("GPU [{id}]")),
         vendor: match dev.vendor {
             INTEL => "Intel Corporation".to_owned(),
@@ -264,6 +268,7 @@ fn identify(entry: &Entry) -> GpuInfo {
         drm_card: Metric::na(t!("o DRM só existe no Linux")),
         driver: Metric::from_option(dev.driver.clone(), t!("nenhum driver carregado")),
         driver_version: from_registry("DriverVersion"),
+        driver_date: from_registry("DriverDate"),
         vbios: Metric::na(t!("este driver não publica a versão do VBIOS")),
         integrated: Metric::na(t!("o driver não informa se a GPU é integrada")),
         vram_total_mib: Metric::na(t!("este driver não informa a VRAM")),
@@ -286,6 +291,15 @@ fn identify(entry: &Entry) -> GpuInfo {
             Ok(path) => Metric::ok(path.rsplit('\\').next().unwrap_or(&path).to_owned()),
             Err(_) => Metric::na(t!("o driver desta GPU não registrou o OpenCL")),
         },
-        backend: String::new(),
-    }
+        cores: unknown(),
+        memory_type: unknown(),
+        bus_width_bits: Metric::na(t!("o driver da GPU não informa este dado")),
+        bandwidth_gbs: Metric::na(t!("o driver da GPU não informa este dado")),
+        ray_tracing: Metric::na(t!("depende do Vulkan, que não atende esta GPU")),
+        mesh_shaders: Metric::na(t!("depende do Vulkan, que não atende esta GPU")),
+        ..GpuInfo::default()
+    };
+    // O Windows não traz o pci.ids, de onde sai o chip da AMD e da NVIDIA.
+    info.name_chip((dev.vendor, dev.device), dev.subsystem_vendor, None);
+    info
 }

@@ -1,0 +1,18 @@
+#version 450
+// Compilar: glslc -O --target-env=vulkan1.0 hash.comp -o hash.spv
+// O mesmo cálculo de `gpu_bench::expected_hash`, que confere uma amostra na CPU.
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) writeonly buffer Output { uint result[]; };
+layout(push_constant) uniform Push { uint rounds; uint seed; float b; float c; };
+
+void main() {
+    uvec4 x = (gl_GlobalInvocationID.x * 4u + uvec4(0u, 1u, 2u, 3u)) ^ seed;
+    // 8 operações x 4 componentes = 32 por volta.
+    for (uint i = 0u; i < rounds; ++i) {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        x = x * 1664525u + 1013904223u;
+    }
+    result[gl_GlobalInvocationID.x] = x.x ^ x.y ^ x.z ^ x.w;
+}

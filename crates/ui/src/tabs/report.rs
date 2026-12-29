@@ -2,9 +2,8 @@ use std::{path::PathBuf, sync::Arc};
 
 use bira_pc_monitor_core::{
     Snapshot,
-    bench::BenchResult,
     i18n::{language, tr},
-    report::{Document, Section},
+    report::{Benches, Document, Section},
     t,
 };
 use eframe::egui::{self, Ui, vec2};
@@ -19,7 +18,7 @@ use crate::{
 /// O relatório é uma fotografia: a página e os arquivos usam os mesmos dados.
 struct Frozen {
     snapshot: Arc<Snapshot>,
-    bench: Option<BenchResult>,
+    benches: Benches,
     document: Document,
 }
 
@@ -43,16 +42,16 @@ impl ReportState {
     }
 }
 
-pub fn show(ui: &mut Ui, current: &Arc<Snapshot>, bench: Option<&BenchResult>, state: &mut ReportState) {
+pub fn show(ui: &mut Ui, current: &Arc<Snapshot>, benches: &Benches, state: &mut ReportState) {
     let ReportState { frozen, dir, saved } = state;
     let report = frozen.get_or_insert_with(|| Frozen {
         snapshot: current.clone(),
-        bench: bench.cloned(),
-        document: Document::new(current, bench),
+        benches: benches.clone(),
+        document: Document::new(current, benches),
     });
 
     if report.document.language != language() {
-        report.document = Document::new(&report.snapshot, report.bench.as_ref());
+        report.document = Document::new(&report.snapshot, &report.benches);
     }
 
     let mut refresh = false;
@@ -70,7 +69,7 @@ pub fn show(ui: &mut Ui, current: &Arc<Snapshot>, bench: Option<&BenchResult>, s
         }
     });
     if let Some(format) = export {
-        let result = export::save(dir, format, &report.snapshot, report.bench.as_ref());
+        let result = export::save(dir, format, &report.snapshot, &report.benches);
         *saved = Some(result.map_err(|e| format!("{e:#}")));
     }
     card(ui, |ui| {

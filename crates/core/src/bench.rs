@@ -18,10 +18,22 @@ use serde::Serialize;
 
 use crate::{CollectError, Result};
 
-pub const VERSION: &str = "bira-bench-1";
+pub const VERSION: &str = "bira-bench-2";
 
-/// Unidades por segundo que valem 1000 pontos: um núcleo do Core i3-1115G4 a 4,1 GHz.
-const REFERENCE_UNITS_PER_SECOND: f64 = 1425.0;
+/// Pontos de um núcleo do Pentium 4 de 3,0 GHz, a referência da escala.
+pub const PENTIUM4_SCORE: f64 = 1000.0;
+
+/// Unidades por segundo de um núcleo do Core i3-1115G4 a 4,1 GHz, medidas.
+const I3_UNITS_PER_SECOND: f64 = 1425.0;
+
+/// Quantas vezes o Core i3-1115G4 supera o Pentium 4 de 3,0 GHz em um núcleo.
+///
+/// É uma estimativa: não há um Pentium 4 à mão para medir. Vem do Single Thread Rating do PassMark
+/// (cpubenchmark.net, fim de 2026): 2532 contra 528.
+const I3_OVER_PENTIUM4: f64 = 2532.0 / 528.0;
+
+/// Unidades por segundo que valem [`PENTIUM4_SCORE`].
+const REFERENCE_UNITS_PER_SECOND: f64 = I3_UNITS_PER_SECOND / I3_OVER_PENTIUM4;
 
 /// Soma esperada de uma unidade em qualquer CPU com ponto flutuante IEEE 754.
 const EXPECTED: u64 = 8_242_435_022_309_410_314;
@@ -108,6 +120,10 @@ impl Control {
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
 }
 
 fn phase(threads: usize, duration: Duration, control: &Control) -> Result<f64> {
@@ -117,7 +133,7 @@ fn phase(threads: usize, duration: Duration, control: &Control) -> Result<f64> {
     thread::scope(|scope| {
         for _ in 0..threads {
             scope.spawn(|| {
-                while start.elapsed() < duration && !control.cancel.load(Ordering::Relaxed) {
+                while start.elapsed() < duration && !control.is_cancelled() {
                     if work_unit(black_box(0)) != EXPECTED {
                         corrupted.store(true, Ordering::Relaxed);
                         return;
@@ -127,7 +143,7 @@ fn phase(threads: usize, duration: Duration, control: &Control) -> Result<f64> {
             });
         }
     });
-    if control.cancel.load(Ordering::Relaxed) {
+    if control.is_cancelled() {
         return Err(CollectError::Unsupported(t!("benchmark cancelado")));
     }
     if corrupted.into_inner() {
@@ -136,7 +152,7 @@ fn phase(threads: usize, duration: Duration, control: &Control) -> Result<f64> {
         )));
     }
     let rate = units.into_inner() as f64 / start.elapsed().as_secs_f64();
-    Ok(rate / REFERENCE_UNITS_PER_SECOND * 1000.0)
+    Ok(rate / REFERENCE_UNITS_PER_SECOND * PENTIUM4_SCORE)
 }
 
 /// Bloqueia por cerca de `2 × duration`. Rode fora da thread da UI.

@@ -131,8 +131,9 @@ fn identify(root: &SysRoot, dev: &PciDevice, paths: &GpuPaths, ids: &PciIds) -> 
         },
         None => Metric::na(t!("nenhum driver carregado")),
     };
-    GpuInfo {
-        name: ids.device(dev.vendor, dev.device).map_or_else(|| format!("GPU [{id}]"), str::to_owned),
+    let pci_name = ids.device(dev.vendor, dev.device);
+    let mut info = GpuInfo {
+        name: pci_name.map_or_else(|| format!("GPU [{id}]"), str::to_owned),
         vendor: ids.vendor(dev.vendor).map_or_else(|| format!("0x{:04X}", dev.vendor), str::to_owned),
         pci_address: dev.address.clone(),
         pci_id: id,
@@ -150,6 +151,7 @@ fn identify(root: &SysRoot, dev: &PciDevice, paths: &GpuPaths, ids: &PciIds) -> 
         ),
         driver: Metric::from_option(dev.driver.clone(), t!("nenhum driver carregado")),
         driver_version,
+        driver_date: Metric::na(t!("no Linux o driver acompanha o kernel ou o Mesa, sem data própria")),
         vbios: Metric::na(t!("este driver não publica a versão do VBIOS")),
         integrated: Metric::na(t!("o driver não informa se a GPU é integrada")),
         vram_total_mib: Metric::na(t!("este driver não informa a VRAM")),
@@ -161,8 +163,19 @@ fn identify(root: &SysRoot, dev: &PciDevice, paths: &GpuPaths, ids: &PciIds) -> 
         cuda: Metric::na(t!("não se aplica: CUDA é exclusivo da NVIDIA")),
         rocm: Metric::na(t!("não se aplica: ROCm é da AMD")),
         opencl: Metric::na(t!("não verificado")),
-        backend: String::new(),
+        cores: Metric::na(t!("o driver da GPU não informa este dado")),
+        memory_type: Metric::na(t!("o driver da GPU não informa este dado")),
+        bus_width_bits: Metric::na(t!("o driver da GPU não informa este dado")),
+        bandwidth_gbs: Metric::na(t!("o driver da GPU não informa este dado")),
+        ray_tracing: Metric::na(t!("depende do Vulkan, que não atende esta GPU")),
+        mesh_shaders: Metric::na(t!("depende do Vulkan, que não atende esta GPU")),
+        ..GpuInfo::default()
+    };
+    info.name_chip((dev.vendor, dev.device), dev.subsystem_vendor, pci_name);
+    if let (None, Some(name)) = (&info.board_maker.value, dev.subsystem_vendor.and_then(|v| ids.vendor(v))) {
+        info.board_maker = Metric::ok(name.to_owned());
     }
+    info
 }
 
 /// Link PCIe em texto. GPUs integradas informam `Unknown` ou largura 0/255.

@@ -191,6 +191,14 @@ pub fn read_info(root: &SysRoot) -> Result<CpuInfo> {
             .map(|k| k / 1000.0)
             .collect()
     };
+    let uncore = |file: &str| {
+        let dies = list(&root.path("/sys/devices/system/cpu/intel_uncore_frequency"));
+        dies.iter()
+            .filter_map(|die| read_num::<f64>(&die.join(file)).ok())
+            .map(|khz| khz / 1000.0)
+            .reduce(f64::max)
+    };
+    let no_uncore = t!("o módulo intel_uncore_frequency do kernel não está carregado ou não atende esta CPU");
     let no_cpufreq = t!("cpufreq indisponível (comum em máquinas virtuais)");
     let base = khz("base_frequency").into_iter().reduce(f64::max).or(cpuid_base);
 
@@ -225,6 +233,11 @@ pub fn read_info(root: &SysRoot) -> Result<CpuInfo> {
             None if arm => Metric::na(t!("não se aplica a esta arquitetura")),
             None => Metric::na(t!("a CPU não informa o bus pelo CPUID 0x16; medir exigiria acesso a MSR")),
         },
+        uncore_min_mhz: Metric::from_option(uncore("min_freq_khz"), &no_uncore),
+        uncore_max_mhz: Metric::from_option(uncore("max_freq_khz"), no_uncore),
+        // O encaixe e a tensão vêm do SMBIOS, em `CpuInfo::add_smbios`.
+        package: Metric::default(),
+        firmware_volts: Metric::default(),
         scaling_driver: read(&root.path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver")).into(),
         x86_level: Metric::from_option(
             x86_level(&proc.flags).map(|l| format!("x86-64-v{l}")),

@@ -1,0 +1,19 @@
+Bira PC Monitor - versão de teste para Windows (64 bits, Windows 10 ou 11)
+
+COMO ABRIR
+  MSI: clique duas vezes no arquivo .msi, aceite o pedido de administrador e abra
+       "Bira PC Monitor" no menu Iniciar. Para remover, use Configurações > Aplicativos.
+  ZIP (portátil): extraia e abra bira-pc-monitor.exe. Não precisa instalar nada.
+
+AVISO DO WINDOWS
+  Os arquivos não têm assinatura digital. Se aparecer "O Windows protegeu o computador",
+  clique em "Mais informações" e em "Executar assim mesmo". Só faça isso se recebeu o
+  arquivo de quem você conhece.
+
+O programa demora cerca de 3 segundos para mostrar os primeiros dados.
+O que não puder ser lido aparece como N/A; passe o mouse para ver o motivo.
+
+COMO AJUDAR NO TESTE
+  Abra a aba Relatório, clique em "Exportar JSON" (ou PDF) e envie o arquivo junto com o
+  que você achou de errado. O relatório descreve o hardware do computador e não inclui
+  números de série nem endereços de rede.

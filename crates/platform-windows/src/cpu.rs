@@ -185,7 +185,7 @@ impl CpuProvider for WindowsCpu {
             threads: self.topology.cpus.len(),
             tdp_w: Metric::na(&needs_driver),
             power_limit_long_w: Metric::na(&needs_driver),
-            power_limit_short_w: Metric::na(needs_driver),
+            power_limit_short_w: Metric::na(&needs_driver),
             base_mhz: match self.nominal.values().copied().reduce(f64::max) {
                 Some(mhz) => Metric::noted(mhz, t!("clock nominal informado pelo Windows")),
                 None => Metric::na(t!("o Windows não informou o clock nominal")),
@@ -197,6 +197,11 @@ impl CpuProvider for WindowsCpu {
                 t!("nem o CPUID 0x16 nem o SMBIOS informam o clock máximo"),
             ),
             bus_mhz: self.bus_mhz.clone(),
+            uncore_min_mhz: Metric::na(&needs_driver),
+            uncore_max_mhz: Metric::na(&needs_driver),
+            // O encaixe e a tensão vêm do SMBIOS, em `CpuInfo::add_smbios`.
+            package: Metric::default(),
+            firmware_volts: Metric::default(),
             scaling_driver: Metric::na(t!("o Windows não informa o driver de clock")),
             x86_level: Metric::from_option(x86_level(&id.flags).map(|l| format!("x86-64-v{l}")), not_here),
             instructions: instruction_sets(&id.flags),

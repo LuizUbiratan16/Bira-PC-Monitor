@@ -9,6 +9,32 @@ pub use bira_core::{
 };
 pub use bira_hardware_hal as hal;
 
+/// Benchmark de GPU: os resultados vêm do core, e a execução, do Vulkan.
+pub mod gpu_bench {
+    pub use bira_core::gpu_bench::*;
+    use bira_core::{Result, bench::Control, gpu::GpuInfo};
+
+    /// Roda na GPU dada. `on_phase` recebe o número de cada fase ao começar.
+    pub fn run(
+        gpu: &GpuInfo,
+        duration: std::time::Duration,
+        control: &Control,
+        on_phase: impl FnMut(usize),
+    ) -> Result<GpuBenchResult> {
+        let mut ids = gpu.pci_id.split(':').map(|id| u32::from_str_radix(id, 16).unwrap_or(0));
+        let ids = (ids.next().unwrap_or(0), ids.next().unwrap_or(0));
+        #[cfg(feature = "vulkan")]
+        return bira_gpu_common::bench::run(&gpu.pci_address, ids, duration, control, on_phase);
+        #[cfg(not(feature = "vulkan"))]
+        {
+            let _ = (ids, duration, control, on_phase);
+            Err(bira_core::CollectError::Unsupported(bira_core::t!(
+                "o Bira PC Monitor foi compilado sem a feature vulkan"
+            )))
+        }
+    }
+}
+
 pub mod gpu {
     pub use bira_core::gpu::*;
     pub use bira_hardware_hal::GpuProbe;

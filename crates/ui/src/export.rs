@@ -8,9 +8,8 @@ use std::{
 use anyhow::{Context, Result};
 use bira_pc_monitor_core::{
     Snapshot,
-    bench::BenchResult,
     i18n::tr,
-    report::{self, Document},
+    report::{self, Benches, Document},
     t,
 };
 
@@ -59,24 +58,19 @@ pub fn open(path: &Path) -> Result<()> {
 }
 
 /// Grava com nome datado na pasta e devolve o caminho.
-pub fn save(dir: &str, format: Format, snapshot: &Snapshot, bench: Option<&BenchResult>) -> Result<PathBuf> {
+pub fn save(dir: &str, format: Format, snapshot: &Snapshot, benches: &Benches) -> Result<PathBuf> {
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
     let path =
         PathBuf::from(dir.trim()).join(format!("bira-pc-monitor-report-{stamp}.{}", format.extension()));
-    write_new(&path, format, snapshot, bench)?;
+    write_new(&path, format, snapshot, benches)?;
     Ok(path)
 }
 
 /// Grava o relatório sem nunca sobrescrever um arquivo existente.
-pub fn write_new(
-    path: &Path,
-    format: Format,
-    snapshot: &Snapshot,
-    bench: Option<&BenchResult>,
-) -> Result<()> {
+pub fn write_new(path: &Path, format: Format, snapshot: &Snapshot, benches: &Benches) -> Result<()> {
     let content = match format {
-        Format::Json => report::to_json(snapshot, bench)?.into_bytes(),
-        Format::Pdf => report::to_pdf(&Document::new(snapshot, bench)),
+        Format::Json => report::to_json(snapshot, benches)?.into_bytes(),
+        Format::Pdf => report::to_pdf(&Document::new(snapshot, benches)),
     };
     OpenOptions::new()
         .write(true)
@@ -102,7 +96,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let dir_text = dir.to_str().unwrap();
         for format in Format::ALL {
-            let path = save(dir_text, format, &snapshot, None).unwrap();
+            let path = save(dir_text, format, &snapshot, &Benches::default()).unwrap();
             let content = std::fs::read(path).unwrap();
             if format == Format::Json {
                 let json: serde_json::Value = serde_json::from_slice(&content).unwrap();
@@ -112,6 +106,6 @@ mod tests {
             }
         }
         std::fs::remove_dir_all(&dir).unwrap();
-        assert!(save(dir_text, Format::Json, &snapshot, None).is_err());
+        assert!(save(dir_text, Format::Json, &snapshot, &Benches::default()).is_err());
     }
 }

@@ -603,33 +603,22 @@ mod tests {
     }
 
     fn cpu(name: &str, topology: Vec<LogicalCpu>, caches: Vec<CacheInfo>) -> CpuInfo {
-        let na = || Metric::na(t!("sem mensagem"));
-        let text = || Metric::<String>::na(t!("sem mensagem"));
         CpuInfo {
             name: name.into(),
             vendor: "AuthenticAMD".into(),
             architecture: "x86_64".into(),
-            codename: text(),
-            lithography: text(),
             family: Metric::ok(26),
             model: Metric::ok(68),
             stepping: Metric::ok(0),
-            microcode: text(),
             sockets: 1,
             cores: topology.iter().map(|c| c.core).max().unwrap_or(0) as usize + 1,
             threads: topology.len(),
-            tdp_w: na(),
-            power_limit_long_w: na(),
-            power_limit_short_w: na(),
             base_mhz: Metric::ok(4300.0),
-            min_mhz: na(),
             max_mhz: Metric::ok(5700.0),
-            bus_mhz: na(),
-            scaling_driver: text(),
-            x86_level: text(),
             instructions: vec!["SSE".into()],
             caches,
             topology,
+            ..CpuInfo::default()
         }
     }
 

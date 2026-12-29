@@ -112,6 +112,10 @@
         "note": "a iGPU não tem sensor próprio; veja a temperatura do pacote na aba Sensores",
         "value": null
       },
+      "throttle": {
+        "note": "o driver da GPU não informa este dado",
+        "value": null
+      },
       "vram_used_mib": {
         "note": "GPU integrada: não tem VRAM própria",
         "value": null
@@ -154,6 +158,10 @@
       },
       "temperature_c": {
         "value": 52.0
+      },
+      "throttle": {
+        "note": "este driver não expõe a métrica",
+        "value": null
       },
       "vram_used_mib": {
         "value": 1024.0
@@ -201,6 +209,10 @@
       },
       "temperature_c": {
         "value": 45.0
+      },
+      "throttle": {
+        "note": "este driver não expõe a métrica",
+        "value": null
       },
       "vram_used_mib": {
         "value": 1024.0
@@ -811,6 +823,10 @@
       "family": {
         "value": 6
       },
+      "firmware_volts": {
+        "note": "o firmware não preencheu este campo no SMBIOS",
+        "value": null
+      },
       "instructions": [
         "MMX",
         "SSE",
@@ -861,6 +877,10 @@
         "value": 140
       },
       "name": "11th Gen Intel(R) Core(TM) i3-1115G4 @ 3.00GHz",
+      "package": {
+        "note": "o firmware não preencheu este campo no SMBIOS",
+        "value": null
+      },
       "power_limit_long_w": {
         "value": 17.0
       },
@@ -904,6 +924,14 @@
           "package": 0
         }
       ],
+      "uncore_max_mhz": {
+        "note": "o módulo intel_uncore_frequency do kernel não está carregado ou não atende esta CPU",
+        "value": null
+      },
+      "uncore_min_mhz": {
+        "note": "o módulo intel_uncore_frequency do kernel não está carregado ou não atende esta CPU",
+        "value": null
+      },
       "vendor": "GenuineIntel",
       "x86_level": {
         "value": "x86-64-v4"
@@ -911,7 +939,14 @@
     },
     "gpus": [
       {
+        "architecture": {
+          "value": "Xe-LP (Gen12)"
+        },
         "backend": "sysfs + DRM fdinfo",
+        "bandwidth_gbs": {
+          "note": "o firmware não preencheu este campo no SMBIOS",
+          "value": null
+        },
         "bars": [
           {
             "index": 0,
@@ -924,12 +959,30 @@
             "size": 268435456
           }
         ],
+        "board_maker": {
+          "value": "HP"
+        },
+        "bus_width_bits": {
+          "note": "o firmware não preencheu este campo no SMBIOS",
+          "value": null
+        },
+        "codename": {
+          "value": "Tiger Lake"
+        },
+        "cores": {
+          "note": "o driver da GPU não informa este dado",
+          "value": null
+        },
         "cuda": {
           "note": "não se aplica: CUDA é exclusivo da NVIDIA",
           "value": null
         },
         "driver": {
           "value": "i915"
+        },
+        "driver_date": {
+          "note": "no Linux o driver acompanha o kernel ou o Mesa, sem data própria",
+          "value": null
         },
         "driver_version": {
           "note": "driver que acompanha o kernel, sem versão própria",
@@ -945,8 +998,19 @@
           "note": "<root>/sys/bus/pci/devices/0000:00:02.0/max_link_speed não existe: o kernel ou o driver atual não expõe este dado",
           "value": null
         },
+        "lithography": {
+          "value": "10 nm SuperFin"
+        },
         "max_core_mhz": {
           "value": 1250.0
+        },
+        "memory_type": {
+          "note": "é a RAM do sistema",
+          "value": "DDR4"
+        },
+        "mesh_shaders": {
+          "note": "depende do Vulkan, que não atende esta GPU",
+          "value": null
         },
         "name": "Tiger Lake-LP GT2 [UHD Graphics G4]",
         "opencl": {
@@ -957,6 +1021,14 @@
         "pci_id": "8086:9A78",
         "power_limit_w": {
           "note": "a iGPU divide o limite de potência do processador (aba CPU)",
+          "value": null
+        },
+        "ray_tracing": {
+          "note": "depende do Vulkan, que não atende esta GPU",
+          "value": null
+        },
+        "resizable_bar": {
+          "note": "não se aplica a uma GPU integrada",
           "value": null
         },
         "revision": {
@@ -984,14 +1056,40 @@
         }
       },
       {
+        "architecture": {
+          "value": "RDNA 2"
+        },
         "backend": "amdgpu (sysfs)",
+        "bandwidth_gbs": {
+          "note": "o driver da GPU não informa este dado",
+          "value": null
+        },
         "bars": [],
+        "board_maker": {
+          "note": "o fabricante da placa não está na tabela do Bira PC Monitor",
+          "value": null
+        },
+        "bus_width_bits": {
+          "note": "o driver da GPU não informa este dado",
+          "value": null
+        },
+        "codename": {
+          "value": "Navi 21"
+        },
+        "cores": {
+          "note": "o driver da GPU não informa este dado",
+          "value": null
+        },
         "cuda": {
           "note": "não se aplica: CUDA é exclusivo da NVIDIA",
           "value": null
         },
         "driver": {
           "value": "amdgpu"
+        },
+        "driver_date": {
+          "note": "no Linux o driver acompanha o kernel ou o Mesa, sem data própria",
+          "value": null
         },
         "driver_version": {
           "note": "driver que acompanha o kernel, sem versão própria",
@@ -1007,8 +1105,19 @@
         "link_max": {
           "value": "x16 @ 16.0 GT/s"
         },
+        "lithography": {
+          "value": "TSMC N7"
+        },
         "max_core_mhz": {
           "value": 2575.0
+        },
+        "memory_type": {
+          "note": "o driver da GPU não informa este dado",
+          "value": null
+        },
+        "mesh_shaders": {
+          "note": "depende do Vulkan, que não atende esta GPU",
+          "value": null
         },
         "name": "Navi 21 [Radeon RX 6900 XT]",
         "opencl": {
@@ -1019,6 +1128,14 @@
         "pci_id": "1002:73BF",
         "power_limit_w": {
           "value": 255.0
+        },
+        "ray_tracing": {
+          "note": "depende do Vulkan, que não atende esta GPU",
+          "value": null
+        },
+        "resizable_bar": {
+          "note": "depende do tamanho das janelas PCI e da VRAM, que não foram informados",
+          "value": null
         },
         "revision": {
           "note": "revision ausente no sysfs",
@@ -1045,14 +1162,40 @@
         }
       },
       {
+        "architecture": {
+          "value": "Ampere"
+        },
         "backend": "nvidia-smi",
+        "bandwidth_gbs": {
+          "note": "o driver da GPU não informa este dado",
+          "value": null
+        },
         "bars": [],
+        "board_maker": {
+          "note": "o fabricante da placa não está na tabela do Bira PC Monitor",
+          "value": null
+        },
+        "bus_width_bits": {
+          "note": "o driver da GPU não informa este dado",
+          "value": null
+        },
+        "codename": {
+          "value": "GA106"
+        },
+        "cores": {
+          "note": "o driver da GPU não informa este dado",
+          "value": null
+        },
         "cuda": {
           "note": "libcuda.so.1 encontrada",
           "value": "Disponível"
         },
         "driver": {
           "value": "nvidia"
+        },
+        "driver_date": {
+          "note": "no Linux o driver acompanha o kernel ou o Mesa, sem data própria",
+          "value": null
         },
         "driver_version": {
           "value": "550.54.14"
@@ -1069,8 +1212,19 @@
           "note": "<root>/sys/bus/pci/devices/0000:04:00.0/max_link_speed não existe: o kernel ou o driver atual não expõe este dado",
           "value": null
         },
+        "lithography": {
+          "value": "Samsung 8N"
+        },
         "max_core_mhz": {
           "value": 2100.0
+        },
+        "memory_type": {
+          "note": "o driver da GPU não informa este dado",
+          "value": null
+        },
+        "mesh_shaders": {
+          "note": "depende do Vulkan, que não atende esta GPU",
+          "value": null
         },
         "name": "NVIDIA GeForce RTX 3060",
         "opencl": {
@@ -1081,6 +1235,14 @@
         "pci_id": "10DE:2504",
         "power_limit_w": {
           "value": 170.0
+        },
+        "ray_tracing": {
+          "note": "depende do Vulkan, que não atende esta GPU",
+          "value": null
+        },
+        "resizable_bar": {
+          "note": "depende do tamanho das janelas PCI e da VRAM, que não foram informados",
+          "value": null
         },
         "revision": {
           "note": "revision ausente no sysfs",
@@ -1109,6 +1271,14 @@
     ],
     "kernel": "6.12.1-fixture",
     "memory": {
+      "bandwidth_gbs": {
+        "note": "o firmware não preencheu este campo no SMBIOS",
+        "value": null
+      },
+      "bus_width_bits": {
+        "note": "o firmware não preencheu este campo no SMBIOS",
+        "value": null
+      },
       "channels": {
         "value": 1
       },
@@ -1142,6 +1312,7 @@
               "bank": "",
               "configured_mts": 2667,
               "configured_volts": 1.2,
+              "data_bits": null,
               "form_factor": "SODIMM",
               "kind": "DDR4",
               "locator": "Controller0-ChannelA-DIMM0",
@@ -1155,6 +1326,7 @@
               "bank": "",
               "configured_mts": 2667,
               "configured_volts": 1.2,
+              "data_bits": null,
               "form_factor": "SODIMM",
               "kind": "DDR4",
               "locator": "Controller1-ChannelA-DIMM0",

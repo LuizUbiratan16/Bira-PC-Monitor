@@ -2,6 +2,8 @@
 //!
 //! No Linux o arquivo só é legível pelo root; a UI pode pedir autorização e entregar os bytes aqui.
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 
 use crate::{CollectError, Result, i18n::Text};
@@ -30,6 +32,8 @@ pub struct MemoryDevice {
     pub configured_mts: Option<u32>,
     pub configured_volts: Option<f64>,
     pub ranks: Option<u8>,
+    /// Largura de dados do módulo, sem os bits de ECC.
+    pub data_bits: Option<u16>,
     pub manufacturer: String,
     pub part_number: String,
 }
@@ -46,13 +50,21 @@ impl SmbiosMemory {
         self.modules.iter().filter(|m| m.size_mib.is_some())
     }
 
+    /// Um módulo de cada canal, pelo nome que o firmware dá ao canal nos locators.
+    fn by_channel(&self) -> BTreeMap<String, &MemoryDevice> {
+        self.populated()
+            .filter_map(|m| Some((channel_name(&m.locator).or_else(|| channel_name(&m.bank))?, m)))
+            .collect()
+    }
+
     /// Canais com módulo instalado, quando o firmware os nomeia nos locators.
     pub fn channels(&self) -> Option<usize> {
-        let names: std::collections::BTreeSet<String> = self
-            .populated()
-            .filter_map(|m| channel_name(&m.locator).or_else(|| channel_name(&m.bank)))
-            .collect();
-        (!names.is_empty()).then_some(names.len())
+        Some(self.by_channel().len()).filter(|n| *n > 0)
+    }
+
+    /// Soma da largura de dados dos canais em uso.
+    pub fn bus_width_bits(&self) -> Option<u32> {
+        self.by_channel().values().map(|m| m.data_bits.map(u32::from)).sum::<Option<u32>>().filter(|w| *w > 0)
     }
 }
 
@@ -107,6 +119,108 @@ pub fn processor_clocks(table: &[u8]) -> Result<ProcessorClocks> {
         }
     })?;
     Ok(clocks.unwrap_or_default())
+}
+
+/// Encaixe e tensão do processador. `None` no que o firmware não preencheu.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ProcessorSocket {
+    pub package: Option<String>,
+    pub volts: Option<f64>,
+}
+
+/// Lê a primeira estrutura do tipo 4.
+pub fn processor_socket(table: &[u8]) -> Result<ProcessorSocket> {
+    let mut found = None;
+    for_each(table, |kind, s| {
+        if kind == 4 && found.is_none() {
+            // Sem um código conhecido vale o nome que a placa dá ao soquete, como `U3E1`.
+            let package = match s.byte(0x19).and_then(socket_name) {
+                Some(name) => Some(name.to_owned()),
+                None => Some(s.string(0x04)).filter(|name| !name.is_empty()),
+            };
+            // Com o bit 7 ligado, os outros sete são a tensão em décimos de volt.
+            let volts = s.byte(0x11).filter(|v| v & 0x80 != 0 && v & 0x7F != 0);
+            let volts = volts.map(|v| f64::from(v & 0x7F) / 10.0);
+            found = Some(ProcessorSocket { package, volts });
+        }
+    })?;
+    Ok(found.unwrap_or_default())
+}
+
+/// Campo "Processor Upgrade" da especificação SMBIOS 3.7.
+fn socket_name(code: u8) -> Option<&'static str> {
+    const FIRST: u8 = 0x0D;
+    const NAMES: [&str; 68] = [
+        "Socket 423",
+        "Socket 462",
+        "Socket 478",
+        "Socket 754",
+        "Socket 940",
+        "Socket 939",
+        "mPGA604",
+        "LGA771",
+        "LGA775",
+        "S1",
+        "AM2",
+        "Socket F",
+        "LGA1366",
+        "G34",
+        "AM3",
+        "C32",
+        "LGA1156",
+        "LGA1567",
+        "PGA988A",
+        "BGA1288",
+        "rPGA988B",
+        "BGA1023",
+        "BGA1224",
+        "LGA1155",
+        "LGA1356",
+        "LGA2011",
+        "FS1",
+        "FS2",
+        "FM1",
+        "FM2",
+        "LGA2011-3",
+        "LGA1356-3",
+        "LGA1150",
+        "BGA1168",
+        "BGA1234",
+        "BGA1364",
+        "AM4",
+        "LGA1151",
+        "BGA1356",
+        "BGA1440",
+        "BGA1515",
+        "LGA3647-1",
+        "SP3",
+        "SP3r2",
+        "LGA2066",
+        "BGA1392",
+        "BGA1510",
+        "BGA1528",
+        "LGA4189",
+        "LGA1200",
+        "LGA4677",
+        "LGA1700",
+        "BGA1744",
+        "BGA1781",
+        "BGA1211",
+        "BGA2422",
+        "LGA1211",
+        "LGA2422",
+        "LGA5773",
+        "BGA5773",
+        "AM5",
+        "SP5",
+        "SP6",
+        "BGA883",
+        "BGA1190",
+        "BGA4129",
+        "LGA4710",
+        "LGA7529",
+    ];
+    NAMES.get(usize::from(code.checked_sub(FIRST)?)).copied()
 }
 
 /// Percorre as estruturas da tabela, com o tipo de cada uma.
@@ -179,6 +293,7 @@ fn memory_device(s: &Structure) -> MemoryDevice {
         configured_mts: speed(0x20),
         configured_volts: s.word(0x26).filter(|v| *v != 0).map(|mv| f64::from(mv) / 1000.0),
         ranks: s.byte(0x1B).map(|a| a & 0x0F).filter(|r| *r != 0),
+        data_bits: s.word(0x0A).filter(|v| *v != 0 && *v != 0xFFFF),
         manufacturer: s.string(0x17),
         part_number: s.string(0x1A),
     }
@@ -251,6 +366,7 @@ pub(crate) mod tests {
             17,
             0x28,
             &[
+                (0x0A, &64u16.to_le_bytes()),
                 (0x0C, &size.to_le_bytes()),
                 (0x0E, &[0x0D]),
                 (0x10, &[1]),
@@ -281,7 +397,7 @@ pub(crate) mod tests {
         let m = parse(&table).unwrap();
         assert_eq!((m.slots, m.max_capacity_mib), (2, Some(65536)));
         assert_eq!(m.modules.len(), 2);
-        assert_eq!(m.channels(), Some(1));
+        assert_eq!((m.channels(), m.bus_width_bits()), (Some(1), Some(64)));
         let first = &m.modules[0];
         assert_eq!(first.size_mib, Some(8192));
         assert_eq!((first.kind, first.manufacturer.as_str()), (Some("DDR4"), "ACME"));
@@ -302,6 +418,26 @@ pub(crate) mod tests {
         assert_eq!(processor_clocks(&cpu(0, 0)).unwrap(), ProcessorClocks::default());
         assert_eq!(processor_clocks(&module("A", 1)).unwrap(), ProcessorClocks::default());
         assert!(processor_clocks(&[]).is_err());
+    }
+
+    #[test]
+    fn processor_socket_from_the_firmware() {
+        let cpu = |upgrade: u8, volts: u8| {
+            structure(4, 0x30, &[(0x04, &[1]), (0x11, &[volts]), (0x19, &[upgrade])], &["U3E1"])
+        };
+        let socket = |table: &[u8]| {
+            let s = processor_socket(table).unwrap();
+            (s.package, s.volts)
+        };
+        let named = |name: &str| Some(name.to_owned());
+        // Os dois extremos da tabela e um valor do meio prendem a ordem dela.
+        assert_eq!(socket(&cpu(0x0D, 0)), (named("Socket 423"), None));
+        assert_eq!(socket(&cpu(0x31, 0x80 | 12)), (named("AM4"), Some(1.2)));
+        assert_eq!(socket(&cpu(0x40, 0x02)), (named("LGA1700"), None));
+        assert_eq!(socket(&cpu(0x50, 0)), (named("LGA7529"), None));
+        // Notebooks costumam responder "Other".
+        assert_eq!(socket(&cpu(0x01, 0)), (named("U3E1"), None));
+        assert_eq!(socket(&module("A", 1)), (None, None));
     }
 
     #[test]
