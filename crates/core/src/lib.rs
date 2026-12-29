@@ -27,6 +27,6 @@ mod sysfs;
 
 pub use error::{CollectError, Result};
 pub use metric::Metric;
-pub use monitor::{Command, Monitor, collect_once};
+pub use monitor::{Command, Monitor, Source, collect_once};
 pub use snapshot::{Collector, Live, Snapshot, StaticInfo};
 pub use sysfs::SysRoot;

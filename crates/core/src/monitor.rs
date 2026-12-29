@@ -28,6 +28,41 @@ pub enum Command {
     Stop,
 }
 
+/// De onde vêm os dados. Cada plataforma (ou um teste) tem a sua.
+pub trait Source: Send + 'static {
+    /// Identifica o hardware e cria os coletores. Executado uma vez, na thread de coleta.
+    fn open(self) -> Result<(StaticInfo, Vec<Box<dyn Collector>>)>;
+}
+
+impl Source for SysRoot {
+    fn open(self) -> Result<(StaticInfo, Vec<Box<dyn Collector>>)> {
+        let root = self;
+        let cpu = cpu::read_info(&root)?;
+        let ids = PciIds::load(&root);
+        let devices = pci::enumerate(&root);
+        let spd = spd::read_all(&root);
+        let usable_mib = memory::read_usable_mib(&root);
+        let memory = memory::build_info(usable_mib, &spd, smbios::read(&root));
+        let (gpu, gpus) = GpuCollector::discover(&root, &devices, &ids);
+        let collectors: Vec<Box<dyn Collector>> = vec![
+            Box::new(CpuCollector::new(root.clone(), &cpu)),
+            Box::new(MemoryCollector::new(root.clone())),
+            Box::new(gpu),
+            Box::new(HwmonCollector::new(root.clone())),
+            Box::new(RaplCollector::new(&root)),
+        ];
+        let info = StaticInfo {
+            kernel: cpu::kernel_release(&root),
+            board: board::read_info(&root, &devices, &ids),
+            cpu,
+            memory,
+            spd,
+            gpus,
+        };
+        Ok((info, collectors))
+    }
+}
+
 /// Thread de coleta. Encerra quando este valor é descartado.
 pub struct Monitor {
     commands: Sender<Command>,
@@ -38,7 +73,11 @@ pub struct Monitor {
 
 impl Monitor {
     /// `notify` é chamada na thread de coleta a cada snapshot, por exemplo para redesenhar a UI.
-    pub fn spawn(root: SysRoot, interval: Duration, notify: impl Fn() + Send + 'static) -> Result<Self> {
+    pub fn spawn(
+        source: impl Source,
+        interval: Duration,
+        notify: impl Fn() + Send + 'static,
+    ) -> Result<Self> {
         let (command_tx, command_rx) = unbounded();
         let (snapshot_tx, snapshot_rx) = bounded(2);
         let (startup_tx, startup_rx) = bounded(1);
@@ -46,7 +85,7 @@ impl Monitor {
         let thread = thread::Builder::new()
             .name("bira-coleta".into())
             .spawn(move || {
-                let mut engine = match guarded(t!("inicialização"), || Engine::new(root)) {
+                let mut engine = match guarded(t!("inicialização"), || Engine::new(source)) {
                     Ok(engine) => engine,
                     Err(e) => {
                         let _ = startup_tx.send(e);
@@ -148,7 +187,6 @@ fn guarded<T>(name: Text, f: impl FnOnce() -> Result<T>) -> Result<T> {
 }
 
 struct Engine {
-    root: SysRoot,
     info: Arc<StaticInfo>,
     collectors: Vec<Box<dyn Collector>>,
     tracker: Tracker,
@@ -156,34 +194,14 @@ struct Engine {
 }
 
 impl Engine {
-    fn new(root: SysRoot) -> Result<Self> {
-        let cpu = cpu::read_info(&root)?;
-        let ids = PciIds::load(&root);
-        let devices = pci::enumerate(&root);
-        let spd = spd::read_all(&root);
-        let memory = memory::read_info(&root, &spd, smbios::read(&root));
-        let (gpu, gpus) = GpuCollector::discover(&root, &devices, &ids);
-        let collectors: Vec<Box<dyn Collector>> = vec![
-            Box::new(CpuCollector::new(root.clone(), &cpu)),
-            Box::new(MemoryCollector::new(root.clone())),
-            Box::new(gpu),
-            Box::new(HwmonCollector::new(root.clone())),
-            Box::new(RaplCollector::new(&root)),
-        ];
-        let info = StaticInfo {
-            kernel: cpu::kernel_release(&root),
-            board: board::read_info(&root, &devices, &ids),
-            cpu,
-            memory,
-            spd,
-            gpus,
-        };
-        Ok(Self { root, info: Arc::new(info), collectors, tracker: Tracker::default(), sequence: 0 })
+    fn new(source: impl Source) -> Result<Self> {
+        let (info, collectors) = source.open()?;
+        Ok(Self { info: Arc::new(info), collectors, tracker: Tracker::default(), sequence: 0 })
     }
 
     fn load_smbios(&mut self, table: &[u8]) {
         let mut info = (*self.info).clone();
-        info.memory = memory::read_info(&self.root, &info.spd, smbios::parse(table));
+        info.memory = memory::build_info(info.memory.usable_mib.clone(), &info.spd, smbios::parse(table));
         self.info = Arc::new(info);
     }
 
@@ -214,8 +232,8 @@ impl Engine {
 
 /// Coleta sem thread, para uso em linha de comando. Precisa de ao menos duas amostras,
 /// porque uso e potência são calculados pela diferença entre elas.
-pub fn collect_once(root: SysRoot, samples: u32, interval: Duration) -> Result<Snapshot> {
-    let mut engine = guarded(t!("inicialização"), || Engine::new(root))?;
+pub fn collect_once(source: impl Source, samples: u32, interval: Duration) -> Result<Snapshot> {
+    let mut engine = guarded(t!("inicialização"), || Engine::new(source))?;
     let mut snapshot = engine.tick();
     for _ in 1..samples.max(2) {
         thread::sleep(interval);

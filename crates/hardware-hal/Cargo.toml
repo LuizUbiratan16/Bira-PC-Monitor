@@ -1,0 +1,13 @@
+[package]
+name = "bira-hardware-hal"
+description = "Contratos entre o core do Bira PC Monitor e cada sistema operacional"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+bira-core = { path = "../core", package = "bira-pc-monitor-core", default-features = false }
+
+[dev-dependencies]
+serde_json.workspace = true

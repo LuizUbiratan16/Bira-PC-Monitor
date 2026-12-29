@@ -55,13 +55,13 @@ pub fn parse_meminfo(text: &str) -> Result<HashMap<&str, u64>> {
     }
 }
 
-pub fn read_info(root: &SysRoot, spd: &SpdReport, smbios: Result<SmbiosMemory>) -> MemoryInfo {
-    let usable_mib =
-        read(&root.path("/proc/meminfo")).and_then(|t| parse_meminfo(&t).map(|m| m["MemTotal"] / 1024));
-    build_info(usable_mib.into(), spd, smbios)
+/// RAM que o sistema operacional enxerga.
+pub fn read_usable_mib(root: &SysRoot) -> Metric<u64> {
+    read(&root.path("/proc/meminfo")).and_then(|t| parse_meminfo(&t).map(|m| m["MemTotal"] / 1024)).into()
 }
 
-fn build_info(usable_mib: Metric<u64>, spd: &SpdReport, smbios: Result<SmbiosMemory>) -> MemoryInfo {
+/// Junta o que o sistema, o SPD e o SMBIOS sabem sobre a memória.
+pub fn build_info(usable_mib: Metric<u64>, spd: &SpdReport, smbios: Result<SmbiosMemory>) -> MemoryInfo {
     let why = match &smbios {
         Ok(_) => t!("o firmware não preencheu este campo no SMBIOS"),
         Err(e) => t!("vem da tabela SMBIOS: {0}", e),
