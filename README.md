@@ -186,7 +186,7 @@ O CI (`.github/workflows/ci.yml`) roda `fmt`, `clippy`, os testes com e sem feat
 - Em ARM, o kernel informa o tipo dos núcleos, não o nome do chip.
 - O bus é o valor nominal do CPUID, não uma medição. CPUs AMD não o informam.
 - Alguns sensores ACPI são valores fixos do firmware. O Bira PC Monitor mostra o que o firmware responde.
-- No Linux, a aba Placa-mãe lista só dispositivos PCI: Bluetooth, adaptadores USB, slots e portas ainda não aparecem.
+- No Linux, slots e portas só aparecem depois da leitura autorizada da tabela SMBIOS (ou rodando como root). Bluetooth fora do USB não é listado, e o padrão do Wi-Fi e a versão do Bluetooth não são lidos.
 - No Windows, fora da GPU, temperaturas, tensões, ventoinhas, potência, TDP e SPD exigem um driver de kernel, que o programa não instala.
 - No Windows, a potência das GPUs AMD em watts não é lida, e GPUs integradas da Intel não informam a temperatura ao driver.
 - No Windows com Hyper-V ligado, comum por causa da segurança baseada em virtualização, o CPUID não informa o bus nem o clock máximo, que passam a vir do SMBIOS, e VT-x pode sumir da lista de instruções.

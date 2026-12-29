@@ -200,7 +200,7 @@ fn even_columns(width: f32, min_width: f32, count: usize) -> usize {
 }
 
 /// Cartões em linhas, todos com a altura do maior da linha. `weights` dá a largura relativa de cada
-/// um enquanto couberem todos em uma linha.
+/// um enquanto couberem todos em uma linha. Se as linhas não fecharem, vira [`masonry`].
 pub fn cards(
     ui: &mut Ui,
     id: &str,
@@ -214,6 +214,10 @@ pub fn cards(
     }
     let width = ui.available_width();
     let columns = even_columns(width, min_width, count);
+    // Uma última linha incompleta deixaria um buraco: aí os cartões se empilham em colunas.
+    if !count.is_multiple_of(columns) {
+        return masonry(ui, id, min_width, count, content);
+    }
     let key = ui.make_persistent_id(("cards", id));
     // Alturas do quadro anterior: o fundo é desenhado antes de se conhecer o conteúdo.
     let last: Vec<f32> = ui.data(|d| d.get_temp(key)).unwrap_or_default();

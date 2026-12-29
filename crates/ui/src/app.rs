@@ -151,7 +151,7 @@ impl App {
         match self.tab {
             Tab::Cpu => tabs::cpu::show(ui, snapshot, &mut self.state),
             Tab::Caches => tabs::caches::show(ui, snapshot),
-            Tab::Mainboard => tabs::mainboard::show(ui, snapshot),
+            Tab::Mainboard => tabs::mainboard::show(ui, snapshot, &mut self.state),
             Tab::Memory => tabs::memory::show(ui, snapshot, &mut self.state),
             Tab::Spd => tabs::spd::show(ui, snapshot, &mut self.state),
             Tab::Graphics => tabs::graphics::show(ui, snapshot, &mut self.state),

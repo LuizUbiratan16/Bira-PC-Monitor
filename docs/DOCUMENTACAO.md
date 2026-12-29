@@ -129,12 +129,12 @@ Os dispositivos da placa vêm destas fontes:
 
 | Dado | Windows | Linux |
 |---|---|---|
-| Wi-Fi, Ethernet, USB, armazenamento, NPU | Gerenciador de configuração e registro do driver | Classe PCI e `pci.ids` |
+| Wi-Fi, Ethernet, USB, armazenamento, NPU | Gerenciador de configuração e registro do driver | Classe PCI e `pci.ids`; adaptadores de rede USB por `/sys/class/net` |
 | Padrão do Wi-Fi | `WlanGetInterfaceCapability` | Não lido |
-| Bluetooth e versão | Rádio USB e o código LMP que o driver registra | Não lido |
-| Codec de áudio | Barramentos `HDAUDIO` e `INTELAUDIO` | Só o controlador PCI |
+| Bluetooth e versão | Rádio USB e o código LMP que o driver registra | Rádio USB por `/sys/class/bluetooth`, sem a versão |
+| Codec de áudio | Barramentos `HDAUDIO` e `INTELAUDIO` | `/proc/asound/card*/codec#*` |
 | TPM | SMBIOS tipo 43 ou o driver | `/sys/class/tpm` |
-| Slots e portas externas | SMBIOS tipos 9 e 8 | Não lidos, porque a tabela é restrita ao root |
+| Slots e portas externas | SMBIOS tipos 9 e 8 | SMBIOS, depois da leitura autorizada |
 
 Slots e portas são os que o fabricante descreveu no firmware, e alguns descrevem mal. Bluetooth fora do USB, como em notebooks ARM, não é listado. Endereços MAC e nomes de redes não são lidos.
 

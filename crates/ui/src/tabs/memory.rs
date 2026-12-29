@@ -3,12 +3,12 @@ use bira_pc_monitor_core::{
     format::{mib, mts, percent, volts, whole_mib},
     i18n::tr,
     sensors::HISTORY_LEN,
-    smbios::{MemoryDevice, TABLE_PATH},
+    smbios::MemoryDevice,
     t,
 };
 use eframe::egui::{CornerRadius, FontId, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
-use super::State;
+use super::{State, authorize_smbios};
 use crate::{
     theme::{bold, palette},
     widgets::{
@@ -171,22 +171,5 @@ fn details(ui: &mut Ui, s: &Snapshot, state: &mut State) {
         ui,
         tr("Slots, canais e a velocidade configurada ficam na tabela SMBIOS, que o Linux restringe ao root."),
     );
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .add_enabled(!state.smbios_pending(), eframe::egui::Button::new(tr("Autorizar leitura única")))
-            .on_hover_text(
-                t!("O sistema pedirá a sua senha para executar: {0}", format!("cat {TABLE_PATH}"))
-                    .to_string(),
-            )
-            .clicked()
-        {
-            state.request_smbios(ui.ctx());
-        }
-        if state.smbios_pending() {
-            ui.spinner();
-        }
-        if let Some(e) = &state.smbios_error {
-            ui.colored_label(ui.visuals().error_fg_color, e.to_string());
-        }
-    });
+    authorize_smbios(ui, state);
 }

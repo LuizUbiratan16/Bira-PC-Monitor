@@ -345,6 +345,8 @@ pub const ENTRIES: &[[&str; 4]] = &[
     ["Padrão", "Standard", "Norme", "Standard"],
     ["Passe o mouse no nome para ver o driver", "Hover over a name to see its driver", "Survolez un nom pour voir son pilote", "Mit der Maus über einen Namen fahren, um den Treiber zu sehen"],
 
+    ["Os slots e as portas ficam na tabela SMBIOS, que o Linux restringe ao root.", "Slots and ports are in the SMBIOS table, which Linux restricts to root.", "Les slots et les ports sont dans la table SMBIOS, que Linux réserve à root.", "Slots und Anschlüsse stehen in der SMBIOS-Tabelle, die Linux auf root beschränkt."],
+
     // GPU no Windows
     ["engine mais ocupada, somando todos os programas", "busiest engine, adding up all programs", "moteur le plus occupé, tous programmes confondus", "am stärksten ausgelastete Engine, alle Programme zusammen"],
     ["só o núcleo gráfico, medido pelo driver da Intel", "graphics core only, measured by the Intel driver", "cœur graphique seul, mesuré par le pilote Intel", "nur der Grafikkern, vom Intel-Treiber gemessen"],

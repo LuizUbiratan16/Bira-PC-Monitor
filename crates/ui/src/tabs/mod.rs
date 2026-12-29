@@ -127,3 +127,23 @@ impl State {
         }
     }
 }
+
+/// O botão que pede a leitura única da tabela SMBIOS, com o andamento e o erro. Só no Linux.
+fn authorize_smbios(ui: &mut egui::Ui, state: &mut State) {
+    ui.horizontal_wrapped(|ui| {
+        let command = format!("cat {}", bira_pc_monitor_core::smbios::TABLE_PATH);
+        if ui
+            .add_enabled(!state.smbios_pending(), egui::Button::new(tr("Autorizar leitura única")))
+            .on_hover_text(t!("O sistema pedirá a sua senha para executar: {0}", command).to_string())
+            .clicked()
+        {
+            state.request_smbios(ui.ctx());
+        }
+        if state.smbios_pending() {
+            ui.spinner();
+        }
+        if let Some(e) = &state.smbios_error {
+            ui.colored_label(ui.visuals().error_fg_color, e.to_string());
+        }
+    });
+}
