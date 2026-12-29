@@ -99,9 +99,11 @@ pub fn build_info(usable_mib: Metric<u64>, spd: &SpdReport, smbios: Result<Smbio
                     &d.bus_address
                 ),
             ),
-            None => Metric::na(t!(
-                "sem SPD legível; os timings ativos ficam no controlador de memória e o Linux não os expõe"
-            )),
+            None => Metric::na(spd.unsupported.clone().unwrap_or_else(|| {
+                t!(
+                    "sem SPD legível; os timings ativos ficam no controlador de memória e o Linux não os expõe"
+                )
+            })),
         },
         smbios: smbios.into(),
     }
@@ -119,7 +121,7 @@ mod tests {
                 crate::spd::decode("0-0050", include_bytes!("../tests/fixtures/spd-ddr4-sodimm.bin"))
                     .unwrap(),
             ],
-            notes: vec![],
+            ..SpdReport::default()
         };
         let denied = CollectError::Permission { path: crate::smbios::TABLE_PATH.into() };
         let info = build_info(Metric::ok(1), &spd, Err(denied));

@@ -2,7 +2,7 @@
 
 use bira_core::{
     CollectError, Metric, Result,
-    board::{BoardInfo, chassis_name},
+    board::{BoardInfo, chassis_name, filled},
     i18n::Text,
     pci::{PciDevice, PciIds},
     t,
@@ -11,17 +11,10 @@ use bira_core::{
 use crate::{SysRoot, sysfs::read};
 
 fn dmi(root: &SysRoot, field: &str) -> Metric<String> {
-    let result = read(&root.path(&format!("/sys/class/dmi/id/{field}"))).and_then(|v| {
-        // Textos que fabricantes deixam sem preencher.
-        const PLACEHOLDERS: [&str; 5] =
-            ["", "To be filled by O.E.M.", "Default string", "System Product Name", "Not Specified"];
-        if PLACEHOLDERS.contains(&v.as_str()) {
-            Err(CollectError::Unsupported(t!("o fabricante não preencheu {0} no SMBIOS", field.to_owned())))
-        } else {
-            Ok(v)
-        }
-    });
-    result.into()
+    match read(&root.path(&format!("/sys/class/dmi/id/{field}"))) {
+        Ok(value) => filled(value, field),
+        Err(e) => Metric::na(e),
+    }
 }
 
 fn secure_boot(root: &SysRoot) -> Metric<Text> {

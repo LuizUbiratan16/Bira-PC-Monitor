@@ -14,7 +14,11 @@ use crate::widgets::{field, field_text, fields, metric, section, sparkline, text
 pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut State) {
     let gpus = &s.info.gpus;
     if gpus.is_empty() {
-        ui.label(tr("Nenhuma GPU encontrada no barramento PCI."));
+        ui.label(if cfg!(windows) {
+            tr("O Bira PC Monitor ainda não lê a GPU no Windows.")
+        } else {
+            tr("Nenhuma GPU encontrada no barramento PCI.")
+        });
         return;
     }
     state.gpu = state.gpu.min(gpus.len() - 1);

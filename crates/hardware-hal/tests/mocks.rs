@@ -80,7 +80,11 @@ impl MemoryProvider for Memory {
         Ok(MemoryLive { used_percent: Metric::ok(50.0), ..MemoryLive::default() })
     }
     fn spd(&mut self) -> SpdReport {
-        SpdReport { modules: Vec::new(), notes: vec![Text::raw("sem SPD nesta plataforma")] }
+        SpdReport {
+            modules: Vec::new(),
+            notes: vec![Text::raw("sem SPD nesta plataforma")],
+            ..SpdReport::default()
+        }
     }
 }
 

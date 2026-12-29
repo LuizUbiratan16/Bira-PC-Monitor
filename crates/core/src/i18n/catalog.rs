@@ -6,6 +6,7 @@ pub const ENTRIES: &[[&str; 4]] = &[
     ["{0} não existe: o kernel ou o driver atual não expõe este dado", "{0} does not exist: the current kernel or driver does not expose this data", "{0} n'existe pas : le noyau ou le pilote actuel n'expose pas cette donnée", "{0} existiert nicht: Der aktuelle Kernel oder Treiber stellt diesen Wert nicht bereit"],
     ["sem permissão para ler {0} (restrito ao root)", "no permission to read {0} (root only)", "aucune autorisation pour lire {0} (réservé à root)", "keine Berechtigung zum Lesen von {0} (nur root)"],
     ["o driver recusou a leitura de {0}: {1}", "the driver refused to read {0}: {1}", "le pilote a refusé la lecture de {0} : {1}", "der Treiber hat das Lesen von {0} verweigert: {1}"],
+    ["a API {0} do sistema falhou: {1}", "the system API {0} failed: {1}", "l'API système {0} a échoué : {1}", "die System-API {0} ist fehlgeschlagen: {1}"],
     ["conteúdo inesperado em {0}: {1}", "unexpected content in {0}: {1}", "contenu inattendu dans {0} : {1}", "unerwarteter Inhalt in {0}: {1}"],
     ["{0} não é um número", "{0} is not a number", "{0} n'est pas un nombre", "{0} ist keine Zahl"],
     ["{0} não é hexadecimal", "{0} is not hexadecimal", "{0} n'est pas hexadécimal", "{0} ist nicht hexadezimal"],
@@ -53,6 +54,10 @@ pub const ENTRIES: &[[&str; 4]] = &[
     ["{0} de {1} ocupados", "{0} of {1} in use", "{0} sur {1} occupés", "{0} von {1} belegt"],
     ["perfil JEDEC do módulo {0} no SPD; os timings ativos ficam no controlador de memória e o Linux não os expõe", "JEDEC profile of module {0} in the SPD; active timings live in the memory controller and Linux does not expose them", "profil JEDEC du module {0} dans le SPD ; les timings actifs se trouvent dans le contrôleur mémoire et Linux ne les expose pas", "JEDEC-Profil von Modul {0} im SPD; die aktiven Timings liegen im Speichercontroller, und Linux stellt sie nicht bereit"],
     ["sem SPD legível; os timings ativos ficam no controlador de memória e o Linux não os expõe", "no readable SPD; active timings live in the memory controller and Linux does not expose them", "aucun SPD lisible ; les timings actifs se trouvent dans le contrôleur mémoire et Linux ne les expose pas", "kein lesbares SPD; die aktiven Timings liegen im Speichercontroller, und Linux stellt sie nicht bereit"],
+    ["os timings ficam no SPD e no controlador de memória, que no Windows só um driver de kernel pode ler", "the timings live in the SPD and in the memory controller, which only a kernel driver can read on Windows", "les timings se trouvent dans le SPD et le contrôleur mémoire, que seul un pilote noyau peut lire sous Windows", "die Timings liegen im SPD und im Speichercontroller, die unter Windows nur ein Kerneltreiber lesen kann"],
+    ["O Windows não dá acesso ao SPD dos módulos sem um driver de kernel, que o Bira PC Monitor não instala. O que o firmware informa sobre os módulos está na aba Memória.", "Windows gives no access to the modules' SPD without a kernel driver, which Bira PC Monitor does not install. What the firmware reports about the modules is in the Memory tab.", "Windows ne donne pas accès au SPD des modules sans un pilote noyau, que Bira PC Monitor n'installe pas. Ce que le firmware indique sur les modules se trouve dans l'onglet Mémoire.", "Windows gewährt ohne Kerneltreiber, den Bira PC Monitor nicht installiert, keinen Zugriff auf das SPD der Module. Die Angaben der Firmware zu den Modulen stehen im Reiter Speicher."],
+    ["arquivo de paginação do Windows", "Windows page file", "fichier d'échange de Windows", "Windows-Auslagerungsdatei"],
+    ["lista de espera mais o cache do sistema", "standby list plus the system cache", "liste d'attente et cache du système", "Standbyliste plus Systemcache"],
     ["{0} ausente em /proc/meminfo", "{0} missing from /proc/meminfo", "{0} absent de /proc/meminfo", "{0} fehlt in /proc/meminfo"],
     ["{0} ou {1} ausente em /proc/meminfo", "{0} or {1} missing from /proc/meminfo", "{0} ou {1} absent de /proc/meminfo", "{0} oder {1} fehlt in /proc/meminfo"],
     ["estrutura {0} com tamanho inválido", "structure {0} has an invalid size", "la structure {0} a une taille invalide", "Struktur {0} hat eine ungültige Größe"],
@@ -80,6 +85,20 @@ pub const ENTRIES: &[[&str; 4]] = &[
     ["valor nominal informado pelo CPUID 0x16, não uma medição", "nominal value reported by CPUID 0x16, not a measurement", "valeur nominale indiquée par CPUID 0x16, pas une mesure", "Nennwert aus CPUID 0x16, keine Messung"],
     ["a CPU não informa o bus pelo CPUID 0x16; medir exigiria acesso a MSR", "the CPU does not report the bus clock through CPUID 0x16; measuring it would require MSR access", "le processeur n'indique pas le bus via CPUID 0x16 ; le mesurer exigerait un accès aux MSR", "die CPU meldet den Bustakt nicht über CPUID 0x16; eine Messung erfordert MSR-Zugriff"],
     ["não se aplica a esta arquitetura", "not applicable to this architecture", "ne s'applique pas à cette architecture", "für diese Architektur nicht zutreffend"],
+    ["o Windows não informa o codinome do chip", "Windows does not report the chip codename", "Windows n'indique pas le nom de code de la puce", "Windows nennt den Codenamen des Chips nicht"],
+    ["fica em registradores MSR, que no Windows só um driver de kernel pode ler", "stored in MSR registers, which only a kernel driver can read on Windows", "se trouve dans des registres MSR, que seul un pilote noyau peut lire sous Windows", "steht in MSR-Registern, die unter Windows nur ein Kerneltreiber lesen kann"],
+    ["o Windows não informa a revisão do microcode", "Windows does not report the microcode revision", "Windows n'indique pas la révision du microcode", "Windows meldet die Microcode-Revision nicht"],
+    ["clock nominal informado pelo Windows", "nominal clock reported by Windows", "fréquence nominale indiquée par Windows", "von Windows gemeldeter Nenntakt"],
+    ["o Windows não informou o clock nominal", "Windows did not report the nominal clock", "Windows n'a pas indiqué la fréquence nominale", "Windows hat den Nenntakt nicht gemeldet"],
+    ["o Windows não informa o clock mínimo", "Windows does not report the minimum clock", "Windows n'indique pas la fréquence minimale", "Windows meldet den Mindesttakt nicht"],
+    ["nem o CPUID 0x16 nem o SMBIOS informam o clock máximo", "neither CPUID 0x16 nor the SMBIOS reports the maximum clock", "ni CPUID 0x16 ni le SMBIOS n'indiquent la fréquence maximale", "weder CPUID 0x16 noch das SMBIOS melden den Maximaltakt"],
+    ["nem o CPUID 0x16 nem o SMBIOS informam o bus", "neither CPUID 0x16 nor the SMBIOS reports the bus clock", "ni CPUID 0x16 ni le SMBIOS n'indiquent le bus", "weder CPUID 0x16 noch das SMBIOS melden den Bustakt"],
+    ["valor nominal informado pelo firmware no SMBIOS, não uma medição", "nominal value reported by the firmware in the SMBIOS, not a measurement", "valeur nominale indiquée par le firmware dans le SMBIOS, pas une mesure", "Nennwert der Firmware im SMBIOS, keine Messung"],
+    ["o Windows não informa o driver de clock", "Windows does not report the clock driver", "Windows n'indique pas le pilote de fréquence", "Windows meldet den Takttreiber nicht"],
+    ["média do intervalo: clock nominal × % de desempenho medido pelo Windows", "average over the interval: nominal clock × performance % measured by Windows", "moyenne sur l'intervalle : fréquence nominale × % de performance mesuré par Windows", "Mittel des Intervalls: Nenntakt × von Windows gemessene Leistung in %"],
+    ["plano de energia ativo do Windows", "active Windows power plan", "mode de gestion de l'alimentation Windows actif", "aktiver Windows-Energiesparplan"],
+    ["ajuste do Linux; no Windows vale o plano de energia", "Linux setting; on Windows the power plan applies", "réglage de Linux ; sous Windows, le mode d'alimentation s'applique", "Linux-Einstellung; unter Windows gilt der Energiesparplan"],
+    ["o Windows não informa este dado da cache", "Windows does not report this cache detail", "Windows n'indique pas cette donnée du cache", "Windows meldet diese Cache-Angabe nicht"],
     ["linha curta: {0}", "short line: {0}", "ligne trop courte : {0}", "zu kurze Zeile: {0}"],
     ["sem a linha agregada", "aggregate line missing", "ligne agrégée absente", "Summenzeile fehlt"],
     ["aguardando a segunda amostra para calcular o uso", "waiting for the second sample to compute usage", "en attente du deuxième échantillon pour calculer l'utilisation", "warte auf die zweite Messung, um die Auslastung zu berechnen"],
@@ -236,6 +255,7 @@ pub const ENTRIES: &[[&str; 4]] = &[
 
     // Caches
     ["O kernel não expõe a topologia de cache desta CPU (/sys/devices/system/cpu/cpu*/cache).", "The kernel does not expose this CPU's cache topology (/sys/devices/system/cpu/cpu*/cache).", "Le noyau n'expose pas la topologie de cache de ce processeur (/sys/devices/system/cpu/cpu*/cache).", "Der Kernel stellt die Cache-Topologie dieser CPU nicht bereit (/sys/devices/system/cpu/cpu*/cache)."],
+    ["O Windows não informou a topologia de cache desta CPU.", "Windows did not report this CPU's cache topology.", "Windows n'a pas indiqué la topologie de cache de ce processeur.", "Windows hat die Cache-Topologie dieser CPU nicht gemeldet."],
     ["dados", "data", "données", "Daten"],
     ["instruções", "instructions", "instructions", "Befehle"],
     ["unificado", "unified", "unifié", "vereint"],
@@ -318,6 +338,7 @@ pub const ENTRIES: &[[&str; 4]] = &[
 
     // Gráficos
     ["Nenhuma GPU encontrada no barramento PCI.", "No GPU found on the PCI bus.", "Aucun GPU trouvé sur le bus PCI.", "Keine GPU am PCI-Bus gefunden."],
+    ["O Bira PC Monitor ainda não lê a GPU no Windows.", "Bira PC Monitor does not read the GPU on Windows yet.", "Bira PC Monitor ne lit pas encore le GPU sous Windows.", "Bira PC Monitor liest die GPU unter Windows noch nicht aus."],
     ["A coleta da GPU falhou neste ciclo; veja o aviso na barra de status.", "GPU collection failed in this cycle; see the warning in the status bar.", "La collecte du GPU a échoué lors de ce cycle ; voir l'avertissement dans la barre d'état.", "Die GPU-Erfassung ist in diesem Zyklus fehlgeschlagen; siehe Warnung in der Statusleiste."],
     ["Identificação", "Identification", "Identification", "Identifikation"],
     ["Integrada", "Integrated", "Intégré", "Integriert"],
@@ -377,6 +398,7 @@ pub const ENTRIES: &[[&str; 4]] = &[
     ["Relatório salvo em {0}", "Report saved to {0}", "Rapport enregistré dans {0}", "Bericht gespeichert unter {0}"],
     ["Abrir", "Open", "Ouvrir", "Öffnen"],
     ["não foi possível gravar {0}", "could not write {0}", "impossible d'écrire {0}", "{0} konnte nicht geschrieben werden"],
+    ["não foi possível executar o Explorador de Arquivos", "could not run File Explorer", "impossible d'exécuter l'Explorateur de fichiers", "der Datei-Explorer konnte nicht ausgeführt werden"],
     ["não foi possível executar o xdg-open", "could not run xdg-open", "impossible d'exécuter xdg-open", "xdg-open konnte nicht ausgeführt werden"],
 
     // Linha de comando

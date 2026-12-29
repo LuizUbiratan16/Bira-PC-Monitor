@@ -7,10 +7,25 @@ pub type Result<T, E = CollectError> = std::result::Result<T, E>;
 /// Motivo de uma leitura ter falhado. O texto vai direto para o tooltip do "N/A".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CollectError {
-    NotFound { path: String },
-    Permission { path: String },
-    Io { path: String, detail: String },
-    Parse { origin: String, detail: Text },
+    NotFound {
+        path: String,
+    },
+    Permission {
+        path: String,
+    },
+    Io {
+        path: String,
+        detail: String,
+    },
+    Parse {
+        origin: String,
+        detail: Text,
+    },
+    /// Uma API nativa, sem arquivo envolvido, devolveu erro.
+    Api {
+        name: String,
+        detail: String,
+    },
     Unsupported(Text),
 }
 
@@ -41,6 +56,7 @@ impl CollectError {
             Self::Permission { path } => t!("sem permissão para ler {0} (restrito ao root)", path),
             Self::Io { path, detail } => t!("o driver recusou a leitura de {0}: {1}", path, detail),
             Self::Parse { origin, detail } => t!("conteúdo inesperado em {0}: {1}", origin, detail),
+            Self::Api { name, detail } => t!("a API {0} do sistema falhou: {1}", name, detail),
             Self::Unsupported(reason) => reason.clone(),
         }
     }

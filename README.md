@@ -1,6 +1,6 @@
 # Bira PC Monitor
 
-Inspeção e telemetria de hardware para Linux (X11 e Wayland), reunindo as funções do CPU-Z e do GPU-Z em uma interface só. Lê direto do kernel e dos drivers, roda sem root e não simula dados: o que não puder ser lido aparece como **N/A**, com o motivo no tooltip.
+Inspeção e telemetria de hardware para Linux (X11 e Wayland) e Windows, reunindo as funções do CPU-Z e do GPU-Z em uma interface só. Lê direto do sistema e dos drivers, roda sem root nem administrador e não simula dados: o que não puder ser lido aparece como **N/A**, com o motivo no tooltip.
 
 A [documentação detalhada](docs/DOCUMENTACAO.md) explica o que foi feito, como cada parte funciona e o que foi testado.
 
@@ -20,12 +20,12 @@ A [documentação detalhada](docs/DOCUMENTACAO.md) explica o que foi feito, como
 
 ## Temas e idiomas
 
-O botão **Configurações** troca o tema (claro, escuro ou padrão do sistema) e o idioma (português, inglês, francês, alemão ou padrão do sistema). A troca vale na hora, e a escolha fica em `~/.config/bira-pc-monitor/config.json`. Se só existir o arquivo do nome antigo (`~/.config/corez/config.json`), ele é aproveitado.
+O botão **Configurações** troca o tema (claro, escuro ou padrão do sistema) e o idioma (português, inglês, francês, alemão ou padrão do sistema). A troca vale na hora, e a escolha fica em `~/.config/bira-pc-monitor/config.json` (no Windows, `%APPDATA%\bira-pc-monitor\config.json`). Se só existir o arquivo do nome antigo (`~/.config/corez/config.json`), ele é aproveitado.
 
 ![Tema claro](docs/tema-claro.png)
 
-- O tema do sistema vem do portal XDG (`org.freedesktop.appearance`), e o Bira PC Monitor acompanha as mudanças enquanto está aberto. Sem o portal ou o `gdbus`, usa o escuro.
-- O idioma do sistema vem de `LC_ALL`, `LC_MESSAGES` ou `LANG`. Outros idiomas caem no inglês.
+- No Linux, o tema do sistema vem do portal XDG (`org.freedesktop.appearance`), e o Bira PC Monitor acompanha as mudanças enquanto está aberto. Sem o portal ou o `gdbus`, usa o escuro.
+- O idioma do sistema vem de `LC_ALL`, `LC_MESSAGES` ou `LANG`; no Windows, do idioma de exibição. Outros idiomas caem no inglês.
 - O relatório em PDF, os motivos de N/A e a linha de comando seguem o idioma escolhido. No JSON, só rótulos e motivos mudam; as chaves e os números são sempre iguais.
 - Nomes vindos do hardware ou do kernel, como `Package id 0`, não são traduzidos.
 
@@ -47,7 +47,17 @@ install -Dm755 target/release/bira-pc-monitor ~/.local/bin/bira-pc-monitor
 install -Dm644 packaging/bira-pc-monitor.desktop ~/.local/share/applications/bira-pc-monitor.desktop
 ```
 
-### Dependências do sistema
+### Windows
+
+Precisa também do [Build Tools do Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/) com "Desenvolvimento para desktop com C++". Para compilar e abrir:
+
+```powershell
+cargo run --release
+```
+
+O executável fica em `target\release\bira-pc-monitor.exe` e não depende de mais nada. A janela leva cerca de 3 segundos para mostrar os primeiros dados, enquanto o Windows abre os contadores de desempenho.
+
+### Dependências do sistema (Linux)
 
 Nenhuma biblioteca C precisa de cabeçalhos na compilação; tudo abaixo é carregado em runtime.
 
@@ -83,7 +93,7 @@ bira-pc-monitor --theme TEMA           system, light ou dark, só nesta execuç�
 
 ## Permissões
 
-O Bira PC Monitor nunca roda como root. Três grupos de dados são restritos pelo kernel:
+O Bira PC Monitor nunca roda como root. No Windows nada precisa ser liberado: slots, canais e velocidade da memória são lidos sem administrador. No Linux, três grupos de dados são restritos pelo kernel:
 
 | Dado | Restrição | Como liberar |
 |---|---|---|
@@ -117,6 +127,8 @@ crates/gpu-common       NVML, nvidia-smi e Vulkan
 crates/platform-linux   Coleta por /proc e /sys: CPU, memória, placa, PCI, GPUs, sensores
   src/parse.rs          Parsers dos formatos de texto do kernel
   tests/                Fixtures e o JSON de referência
+crates/platform-windows Coleta por APIs nativas: CPU, memória, placa, SMBIOS e PCI
+  src/parse.rs          Formatos do Windows, testados em qualquer sistema
 crates/runtime          bira-pc-monitor-core: o core mais a plataforma, é o que a UI usa
 crates/ui               Binário bira-pc-monitor (egui)
 ```
@@ -144,7 +156,9 @@ Cada unidade de trabalho repete as mesmas contas e confere uma soma de verifica�
 |---|---|
 | Linux x86-64 | Testado e **validado em hardware real** (um notebook Intel) |
 | Linux ARM64 | Testado com fixtures e no CI; **não validado** em hardware real |
-| Windows e macOS | **Indisponível**. Só `bira-core`, `bira-hardware-hal` e `bira-gpu-common` compilam e são testados no CI |
+| Windows x86-64 | CPU, memória, placa-mãe e SMBIOS testados e **validados em hardware real** (um notebook Dell com Core Ultra 7 165U). **GPU, sensores e SPD indisponíveis** |
+| Windows ARM64 | Testado no CI; **não validado** em hardware real |
+| macOS | **Indisponível**. Só os crates sem plataforma compilam e são testados no CI |
 
 ## O que foi testado
 
@@ -156,7 +170,13 @@ Os backends de **AMD, NVIDIA, Intel `xe`, DDR3 e DDR5** seguem a documentação 
 cargo test --workspace
 ```
 
-O CI (`.github/workflows/ci.yml`) roda `fmt`, `clippy`, os testes com e sem features em Linux x86-64 e ARM64, os crates portáveis em Windows e macOS, o Rust mínimo e a cobertura (mínimo de 85% das linhas, sem contar a interface).
+No Windows, os testes do `platform-linux` ficam de fora, porque montam árvores do `/sys` com links simbólicos:
+
+```powershell
+cargo test --workspace --exclude bira-platform-linux
+```
+
+O CI (`.github/workflows/ci.yml`) roda `fmt`, `clippy`, os testes com e sem features em Linux x86-64 e ARM64, a interface e o backend em Windows x86-64 e ARM64, os crates portáveis em macOS, o Rust mínimo e a cobertura (mínimo de 85% das linhas, sem contar a interface).
 
 ## Limitações conhecidas
 
@@ -166,6 +186,8 @@ O CI (`.github/workflows/ci.yml`) roda `fmt`, `clippy`, os testes com e sem feat
 - Em ARM, o kernel informa o tipo dos núcleos, não o nome do chip.
 - O bus é o valor nominal do CPUID, não uma medição. CPUs AMD não o informam.
 - Alguns sensores ACPI são valores fixos do firmware. O Bira PC Monitor mostra o que o firmware responde.
+- No Windows, temperaturas, tensões, ventoinhas, potência, TDP e SPD exigem um driver de kernel, que o programa não instala. A leitura da GPU ainda não foi feita.
+- No Windows com Hyper-V ligado, comum por causa da segurança baseada em virtualização, o CPUID não informa o bus nem o clock máximo, que passam a vir do SMBIOS, e VT-x pode sumir da lista de instruções.
 - GPUs fora do barramento PCI (SoCs ARM) e conectadas com o programa aberto não são detectadas.
 
 ## O que falta para a paridade com CPU-Z e GPU-Z no Windows

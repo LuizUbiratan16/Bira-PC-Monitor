@@ -1,16 +1,17 @@
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use bira_pc_monitor_core::{
-    CollectError, Command, Monitor, Snapshot, SysRoot,
+    CollectError, Command, Monitor, Platform, Snapshot,
     i18n::{self, Language, Text, number, tr},
     t,
 };
 use eframe::egui::{self, RichText};
 
+#[cfg(target_os = "linux")]
+use crate::system_theme::SystemTheme;
 use crate::{
     screenshots::Screenshots,
     settings::{Settings, Theme},
-    system_theme::SystemTheme,
     tabs::{self, State, Tab},
 };
 
@@ -28,6 +29,7 @@ pub struct App {
     settings: Settings,
     config: Option<PathBuf>,
     settings_error: Option<Text>,
+    #[cfg(target_os = "linux")]
     system_theme: SystemTheme,
     screenshots: Option<Screenshots>,
 }
@@ -48,7 +50,7 @@ impl App {
         });
         let interval_ms = if screenshots.is_some() { 500 } else { 1000 };
         let repaint = ctx.clone();
-        let monitor = Monitor::spawn(SysRoot::default(), Duration::from_millis(interval_ms), move || {
+        let monitor = Monitor::spawn(Platform::default(), Duration::from_millis(interval_ms), move || {
             repaint.request_repaint();
         })?;
         Ok(Self {
@@ -62,6 +64,7 @@ impl App {
             settings,
             config,
             settings_error: None,
+            #[cfg(target_os = "linux")]
             system_theme: SystemTheme::watch(ctx),
             screenshots: screenshots.map(Screenshots::new),
         })
@@ -157,6 +160,8 @@ impl App {
 }
 
 impl eframe::App for App {
+    /// Só no Linux o winit não informa o tema do sistema.
+    #[cfg(target_os = "linux")]
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         raw_input.system_theme = self.system_theme.current();
     }

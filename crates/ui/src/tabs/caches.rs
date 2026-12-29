@@ -11,9 +11,11 @@ use crate::widgets::{field, fields, section, text};
 pub fn show(ui: &mut Ui, s: &Snapshot) {
     let caches = &s.info.cpu.caches;
     if caches.is_empty() {
-        ui.label(tr(
-            "O kernel não expõe a topologia de cache desta CPU (/sys/devices/system/cpu/cpu*/cache).",
-        ));
+        ui.label(if cfg!(windows) {
+            tr("O Windows não informou a topologia de cache desta CPU.")
+        } else {
+            tr("O kernel não expõe a topologia de cache desta CPU (/sys/devices/system/cpu/cpu*/cache).")
+        });
         return;
     }
     for (i, c) in caches.iter().enumerate() {
