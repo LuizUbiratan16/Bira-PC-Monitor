@@ -1,11 +1,11 @@
-//! Preferências salvas em `~/.config/corez/config.json`.
+//! Preferências salvas em `~/.config/bira-pc-monitor/config.json`.
 
 use std::{
     fs, io,
     path::{Path, PathBuf},
 };
 
-use corez_core::i18n::{Language, tr};
+use bira_pc_monitor_core::i18n::{Language, tr};
 use eframe::egui::ThemePreference;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -60,7 +60,10 @@ impl Settings {
     }
 
     pub fn load(path: Option<&Path>) -> Self {
-        path.and_then(|p| fs::read_to_string(p).ok()).map(|t| Self::parse(&t)).unwrap_or_default()
+        let read = |p: &Path| fs::read_to_string(p).ok();
+        path.and_then(|p| read(p).or_else(|| read(&legacy_path(p)?)))
+            .map(|t| Self::parse(&t))
+            .unwrap_or_default()
     }
 
     /// Um campo ausente ou inválido volta ao padrão sem descartar os outros.
@@ -84,10 +87,15 @@ impl Settings {
     }
 }
 
+/// O programa já se chamou CoreZ. O arquivo antigo vale até a primeira gravação com o nome novo.
+fn legacy_path(path: &Path) -> Option<PathBuf> {
+    Some(path.parent()?.parent()?.join("corez/config.json"))
+}
+
 pub fn path() -> Option<PathBuf> {
     let absolute = |name| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
     let config = absolute("XDG_CONFIG_HOME").or_else(|| Some(absolute("HOME")?.join(".config")))?;
-    Some(config.join("corez/config.json"))
+    Some(config.join("bira-pc-monitor/config.json"))
 }
 
 #[cfg(test)]
@@ -100,5 +108,18 @@ mod tests {
         assert_eq!(Settings::parse(&serde_json::to_string(&s).unwrap()), s);
         assert_eq!(Settings::parse(r#"{"theme":"rosa","language":"fr"}"#).language, Some(Language::French));
         assert_eq!(Settings::parse("lixo"), Settings::default());
+    }
+
+    #[test]
+    fn settings_from_the_old_name_still_work() {
+        let dir = std::env::temp_dir().join(format!("bira-legacy-{}", std::process::id()));
+        let new = dir.join("bira-pc-monitor/config.json");
+        let old = Settings { theme: Theme::Light, language: Some(Language::French) };
+        old.save(legacy_path(&new).as_deref()).unwrap();
+        assert_eq!(Settings::load(Some(&new)), old);
+        let changed = Settings { theme: Theme::Dark, ..old };
+        changed.save(Some(&new)).unwrap();
+        assert_eq!(Settings::load(Some(&new)), changed);
+        fs::remove_dir_all(dir).unwrap();
     }
 }

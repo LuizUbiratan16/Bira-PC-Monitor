@@ -1,12 +1,12 @@
-use corez_core::i18n::Language;
+use bira_pc_monitor_core::i18n::Language;
 
 pub fn text(language: Language) -> &'static str {
     match language {
         Language::Portuguese => {
             "\
-CoreZ: inspeção e telemetria de hardware para Linux
+Bira PC Monitor: inspeção e telemetria de hardware para Linux
 
-Uso: corez [opções]
+Uso: bira-pc-monitor [opções]
 
 Sem opções, abre a interface gráfica.
 
@@ -21,9 +21,9 @@ Sem opções, abre a interface gráfica.
         }
         Language::English => {
             "\
-CoreZ: hardware inspection and telemetry for Linux
+Bira PC Monitor: hardware inspection and telemetry for Linux
 
-Usage: corez [options]
+Usage: bira-pc-monitor [options]
 
 Without options, opens the graphical interface.
 
@@ -38,9 +38,9 @@ Without options, opens the graphical interface.
         }
         Language::French => {
             "\
-CoreZ : inspection et télémétrie du matériel pour Linux
+Bira PC Monitor : inspection et télémétrie du matériel pour Linux
 
-Utilisation : corez [options]
+Utilisation : bira-pc-monitor [options]
 
 Sans option, ouvre l'interface graphique.
 
@@ -55,9 +55,9 @@ Sans option, ouvre l'interface graphique.
         }
         Language::German => {
             "\
-CoreZ: Hardware-Informationen und -Telemetrie für Linux
+Bira PC Monitor: Hardware-Informationen und -Telemetrie für Linux
 
-Aufruf: corez [Optionen]
+Aufruf: bira-pc-monitor [Optionen]
 
 Ohne Optionen wird die grafische Oberfläche geöffnet.
 

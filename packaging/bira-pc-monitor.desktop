@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=CoreZ
+Name=Bira PC Monitor
 Comment=Hardware inspection and telemetry
 Comment[pt_BR]=Inspeção e telemetria de hardware
 Comment[fr]=Inspection et télémétrie du matériel
 Comment[de]=Hardware-Informationen und -Telemetrie
-Exec=corez
+Exec=bira-pc-monitor
 Icon=utilities-system-monitor
 Terminal=false
 Categories=System;Monitor;
-StartupWMClass=corez
+StartupWMClass=bira-pc-monitor

@@ -1,6 +1,6 @@
 use std::{path::PathBuf, sync::Arc};
 
-use corez_core::{
+use bira_pc_monitor_core::{
     Snapshot,
     bench::BenchResult,
     i18n::{language, tr},

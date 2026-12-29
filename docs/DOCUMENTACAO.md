@@ -1,4 +1,4 @@
-# Documentação do CoreZ
+# Documentação do Bira PC Monitor
 
 Este documento descreve o que foi construído, como cada parte funciona, de onde vem cada dado e o que foi ou não testado. Para instalar e usar, comece pelo [README](../README.md).
 
@@ -21,13 +21,14 @@ Este documento descreve o que foi construído, como cada parte funciona, de onde
 
 ## 1. O que foi feito
 
-O programa reúne, em uma janela nativa para Linux, as funções do CPU-Z e do GPU-Z. Foi desenvolvido em três etapas:
+O programa reúne, em uma janela nativa para Linux, as funções do CPU-Z e do GPU-Z. O nome original era CoreZ (`corez`), que ainda aparece nos primeiros commits. Foi desenvolvido em quatro etapas:
 
 | Etapa | Conteúdo |
 |---|---|
 | 1. Primeira versão (`e56aa9b`) | Backend de coleta, as oito primeiras abas, benchmark, sensores com histórico, exportação e testes |
 | 2. Relatório (`c59e0ac`) | Aba própria para o relatório e exportação em PDF. O JSON foi mantido; Markdown e TXT saíram |
-| 3. Temas e idiomas (commit que inclui este documento) | Temas claro, escuro e do sistema; português, inglês, francês e alemão; configurações salvas; abas com nomes traduzidos |
+| 3. Temas, idiomas e documentação (`e97acd4`) | Temas claro, escuro e do sistema; português, inglês, francês e alemão; configurações salvas; abas com nomes traduzidos |
+| 4. Novo nome | De CoreZ para Bira PC Monitor, no programa, nos crates, nos arquivos gerados e na documentação |
 
 As nove abas são CPU, Caches, Placa-mãe, Memória, SPD, Gráficos, Sensores, Benchmark e Relatório. O README traz o conteúdo de cada uma.
 
@@ -36,7 +37,7 @@ As nove abas são CPU, Caches, Placa-mãe, Memória, SPD, Gráficos, Sensores, B
 - **Nenhum dado é simulado.** O que não pode ser lido aparece como N/A, com o motivo ao passar o mouse.
 - **Sem root para a leitura básica.** Dados restritos ficam em N/A, e o motivo diz qual arquivo exige permissão.
 - **Uma falha não derruba o resto.** Erro ou pânico em um coletor vira um aviso na barra de status.
-- **O backend não conhece a interface.** `corez-core` não depende do egui e pode ser usado por outro programa.
+- **O backend não conhece a interface.** `bira-pc-monitor-core` não depende do egui e pode ser usado por outro programa.
 - **A coleta não altera o hardware.** O programa só lê. Não escreve no SMBus nem acorda GPUs suspensas.
 
 ## 3. Arquitetura
@@ -45,15 +46,15 @@ O projeto é um workspace Cargo com dois crates:
 
 | Crate | Papel |
 |---|---|
-| `crates/core` (`corez-core`) | Coleta, interpretação, benchmark, relatório e traduções |
-| `crates/ui` (`corez`) | Janela em egui, linha de comando, temas e configurações |
+| `crates/core` (`bira-pc-monitor-core`) | Coleta, interpretação, benchmark, relatório e traduções |
+| `crates/ui` (`bira-pc-monitor`) | Janela em egui, linha de comando, temas e configurações |
 
 ### Fluxo dos dados
 
 ```
 /proc, /sys, NVML, Vulkan
         |
-   Collector (CPU, memória, GPU, hwmon, RAPL)     thread "corez-coleta"
+   Collector (CPU, memória, GPU, hwmon, RAPL)     thread "bira-coleta"
         |
    Live + StaticInfo --> Tracker (mín., máx., média, histórico)
         |
@@ -190,7 +191,7 @@ Nomes que vêm do hardware ou do kernel e os detalhes de erro do sistema operaci
 
 ## 12. Configurações salvas
 
-O tema e o idioma ficam em `~/.config/corez/config.json`, ou em `$XDG_CONFIG_HOME/corez/config.json`:
+O tema e o idioma ficam em `~/.config/bira-pc-monitor/config.json`, ou em `$XDG_CONFIG_HOME/bira-pc-monitor/config.json`:
 
 ```json
 {
@@ -199,7 +200,7 @@ O tema e o idioma ficam em `~/.config/corez/config.json`, ou em `$XDG_CONFIG_HOM
 }
 ```
 
-`theme` aceita `system`, `light` e `dark`. `language` aceita `pt`, `en`, `fr`, `de` ou `null`, que segue o sistema. Um campo inválido volta ao padrão sem afetar o outro. As opções `--lang` e `--theme` valem só para aquela execução e não alteram o arquivo.
+`theme` aceita `system`, `light` e `dark`. `language` aceita `pt`, `en`, `fr`, `de` ou `null`, que segue o sistema. Se esse arquivo não existir, o programa lê o do nome antigo, em `corez/config.json`; a próxima mudança é gravada no novo. Um campo inválido volta ao padrão sem afetar o outro. As opções `--lang` e `--theme` valem só para aquela execução e não alteram o arquivo.
 
 ## 13. Privacidade e segurança
 
@@ -210,7 +211,7 @@ O tema e o idioma ficam em `~/.config/corez/config.json`, ou em `$XDG_CONFIG_HOM
 
 ## 14. Testes e validação
 
-São 44 testes automáticos: 40 no backend e 4 na interface.
+São 45 testes automáticos: 40 no backend e 5 na interface.
 
 ```bash
 cargo test

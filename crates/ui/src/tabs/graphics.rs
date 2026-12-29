@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use corez_core::{
+use bira_pc_monitor_core::{
     Metric, Snapshot,
     format::{celsius, mhz, mib, percent, rpm, watts},
     i18n::tr,

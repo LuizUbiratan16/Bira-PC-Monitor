@@ -44,7 +44,7 @@ impl Monitor {
         let (startup_tx, startup_rx) = bounded(1);
         let overflow = snapshot_rx.clone();
         let thread = thread::Builder::new()
-            .name("corez-coleta".into())
+            .name("bira-coleta".into())
             .spawn(move || {
                 let mut engine = match guarded(t!("inicialização"), || Engine::new(root)) {
                     Ok(engine) => engine,

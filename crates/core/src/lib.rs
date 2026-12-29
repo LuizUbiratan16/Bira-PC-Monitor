@@ -1,4 +1,4 @@
-//! Backend do CoreZ: coleta de hardware no Linux sem nenhuma dependência de UI.
+//! Backend do Bira PC Monitor: coleta de hardware no Linux sem nenhuma dependência de UI.
 //!
 //! * [`Metric`] representa um valor ou o motivo de ele não existir. Não há dados simulados.
 //! * [`Collector`] é a interface dos coletores periódicos e [`gpu::GpuProbe`] a dos backends de GPU.

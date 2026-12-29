@@ -1,4 +1,4 @@
-use corez_core::{
+use bira_pc_monitor_core::{
     Snapshot,
     cpu::CacheKind,
     i18n::{number, tr},

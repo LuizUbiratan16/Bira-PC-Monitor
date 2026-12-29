@@ -1,4 +1,4 @@
-use corez_core::{
+use bira_pc_monitor_core::{
     Snapshot,
     cpu::cache_summary,
     format::{mhz, multiplier, percent, watts},

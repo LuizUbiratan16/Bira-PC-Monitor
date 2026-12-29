@@ -1,6 +1,6 @@
 [package]
-name = "corez-core"
-description = "Coletores de hardware do CoreZ (sem dependência de UI)"
+name = "bira-pc-monitor-core"
+description = "Coletores de hardware do Bira PC Monitor (sem dependência de UI)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,5 +1,5 @@
 //! Leitura somente leitura da EEPROM SPD pelos drivers `ee1004` (DDR4), `spd5118` (DDR5) e
-//! `at24` (DDR3). O CoreZ nunca acessa o SMBus diretamente: um acesso errado pode corromper o SPD.
+//! `at24` (DDR3). O Bira PC Monitor nunca acessa o SMBus diretamente: um acesso errado pode corromper o SPD.
 
 use serde::Serialize;
 

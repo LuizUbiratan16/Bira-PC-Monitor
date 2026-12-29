@@ -1,4 +1,4 @@
-use corez_core::{
+use bira_pc_monitor_core::{
     Snapshot,
     i18n::tr,
     sensors::{HISTORY_LEN, SensorRow},

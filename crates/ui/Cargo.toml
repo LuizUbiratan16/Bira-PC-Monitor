@@ -1,5 +1,5 @@
 [package]
-name = "corez"
+name = "bira-pc-monitor"
 description = "Inspeção e telemetria de hardware para Linux, no estilo CPU-Z + GPU-Z"
 version.workspace = true
 edition.workspace = true
@@ -8,13 +8,13 @@ license.workspace = true
 
 [features]
 default = ["nvidia", "vulkan"]
-nvidia = ["corez-core/nvidia"]
-vulkan = ["corez-core/vulkan"]
+nvidia = ["bira-pc-monitor-core/nvidia"]
+vulkan = ["bira-pc-monitor-core/vulkan"]
 
 [dependencies]
 anyhow.workspace = true
 chrono.workspace = true
-corez-core = { workspace = true }
+bira-pc-monitor-core = { workspace = true }
 eframe.workspace = true
 image.workspace = true
 serde.workspace = true

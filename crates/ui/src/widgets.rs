@@ -2,7 +2,7 @@
 
 use std::fmt::Display;
 
-use corez_core::Metric;
+use bira_pc_monitor_core::Metric;
 use eframe::egui::{self, Color32, CornerRadius, RichText, Sense, Shape, Stroke, Ui, Vec2, pos2, vec2};
 
 pub fn accent(ui: &Ui) -> Color32 {

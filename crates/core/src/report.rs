@@ -21,7 +21,7 @@ use crate::{
 pub(crate) use pdf::supports as pdf_supports;
 pub use pdf::to_pdf;
 
-pub const GENERATOR: &str = concat!("CoreZ ", env!("CARGO_PKG_VERSION"));
+pub const GENERATOR: &str = concat!("Bira PC Monitor ", env!("CARGO_PKG_VERSION"));
 
 #[derive(Serialize)]
 struct Json<'a> {

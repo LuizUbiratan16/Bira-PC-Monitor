@@ -1,6 +1,6 @@
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
-use corez_core::{
+use bira_pc_monitor_core::{
     CollectError, Command, Monitor, Snapshot, SysRoot,
     i18n::{self, Language, Text, number, tr},
     t,
@@ -276,7 +276,7 @@ mod tests {
 
     #[test]
     fn settings_menu_applies_and_saves() {
-        let dir = std::env::temp_dir().join(format!("corez-menu-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("bira-pc-monitor-menu-{}", std::process::id()));
         let config = dir.join("config.json");
         let ctx = egui::Context::default();
         // O idioma português veio "da linha de comando": não deve ir para o arquivo.

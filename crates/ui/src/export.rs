@@ -6,7 +6,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use corez_core::{
+use bira_pc_monitor_core::{
     Snapshot,
     bench::BenchResult,
     i18n::tr,
@@ -54,7 +54,8 @@ pub fn open(path: &Path) -> Result<()> {
 /// Grava com nome datado na pasta e devolve o caminho.
 pub fn save(dir: &str, format: Format, snapshot: &Snapshot, bench: Option<&BenchResult>) -> Result<PathBuf> {
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-    let path = PathBuf::from(dir.trim()).join(format!("corez-report-{stamp}.{}", format.extension()));
+    let path =
+        PathBuf::from(dir.trim()).join(format!("bira-pc-monitor-report-{stamp}.{}", format.extension()));
     write_new(&path, format, snapshot, bench)?;
     Ok(path)
 }
@@ -82,7 +83,7 @@ pub fn write_new(
 mod tests {
     use std::time::Duration;
 
-    use corez_core::{SysRoot, collect_once};
+    use bira_pc_monitor_core::{SysRoot, collect_once};
 
     use super::*;
 
@@ -90,7 +91,7 @@ mod tests {
     #[test]
     fn exports_every_format_without_overwriting() {
         let snapshot = collect_once(SysRoot::default(), 2, Duration::from_millis(50)).unwrap();
-        let dir = std::env::temp_dir().join(format!("corez-export-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("bira-pc-monitor-export-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let dir_text = dir.to_str().unwrap();
         for format in Format::ALL {

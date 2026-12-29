@@ -1,4 +1,4 @@
-use corez_core::{Snapshot, i18n::tr};
+use bira_pc_monitor_core::{Snapshot, i18n::tr};
 use eframe::egui::Ui;
 
 use crate::widgets::{field_text, fields, section, text};

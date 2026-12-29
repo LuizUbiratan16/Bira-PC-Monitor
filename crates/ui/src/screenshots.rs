@@ -67,6 +67,6 @@ impl Screenshots {
             img.height() as u32,
             image::ExtendedColorType::Rgba8,
         )
-        .with_context(|| corez_core::t!("não foi possível gravar {0}", path.display().to_string()))
+        .with_context(|| bira_pc_monitor_core::t!("não foi possível gravar {0}", path.display().to_string()))
     }
 }

@@ -1,4 +1,4 @@
-//! Consulta ao Vulkan. O loader é aberto em runtime: sem ele o CoreZ funciona normalmente.
+//! Consulta ao Vulkan. O loader é aberto em runtime: sem ele o Bira PC Monitor funciona normalmente.
 
 use std::ffi::CStr;
 
@@ -32,7 +32,8 @@ pub fn enumerate() -> Result<Vec<VulkanDevice>, Text> {
     // SAFETY: abre o loader do sistema; `entry` vive até o fim da função, depois da instância.
     let entry = unsafe { ash::Entry::load() }
         .map_err(|_| t!("libvulkan.so.1 não encontrada (pacote vulkan-icd-loader ou libvulkan1)"))?;
-    let app = vk::ApplicationInfo::default().application_name(c"corez").api_version(vk::API_VERSION_1_2);
+    let app =
+        vk::ApplicationInfo::default().application_name(c"bira-pc-monitor").api_version(vk::API_VERSION_1_2);
     let create = vk::InstanceCreateInfo::default().application_info(&app);
     // SAFETY: `create` e `app` são válidos durante a chamada.
     let instance = unsafe { entry.create_instance(&create, None) }

@@ -18,7 +18,7 @@ use serde::Serialize;
 
 use crate::{CollectError, Result};
 
-pub const VERSION: &str = "corez-bench-1";
+pub const VERSION: &str = "bira-bench-1";
 
 /// Unidades por segundo que valem 1000 pontos: um núcleo do Core i3-1115G4 a 4,1 GHz.
 const REFERENCE_UNITS_PER_SECOND: f64 = 1425.0;

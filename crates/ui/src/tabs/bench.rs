@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use corez_core::{
+use bira_pc_monitor_core::{
     CollectError, Snapshot,
     bench::{self, BenchResult, Control},
     i18n::{number, tr},

@@ -99,7 +99,7 @@ mod nvml_probe {
     }
 }
 
-/// Usado quando a NVML não carrega ou o CoreZ foi compilado sem ela.
+/// Usado quando a NVML não carrega ou o Bira PC Monitor foi compilado sem ela.
 struct SmiProbe {
     address: String,
 }

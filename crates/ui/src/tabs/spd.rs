@@ -1,4 +1,4 @@
-use corez_core::{
+use bira_pc_monitor_core::{
     Snapshot,
     format::{mib, mts, whole_mib},
     i18n::{number, tr},

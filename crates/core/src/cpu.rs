@@ -326,7 +326,7 @@ pub fn read_info(root: &SysRoot) -> Result<CpuInfo> {
         proc.model.unwrap_or(0),
         proc.stepping.unwrap_or(0),
     );
-    let unknown = t!("este family/model não está na tabela de codinomes do CoreZ");
+    let unknown = t!("este family/model não está na tabela de codinomes do Bira PC Monitor");
     let missing = t!("ausente em /proc/cpuinfo");
 
     // Em CPUs híbridas cada core tem limites próprios: vale o menor mínimo e o maior máximo.

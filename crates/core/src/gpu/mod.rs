@@ -334,7 +334,7 @@ impl ComputeApis {
         }
         #[cfg(not(feature = "vulkan"))]
         {
-            info.vulkan = Metric::na(t!("o CoreZ foi compilado sem a feature vulkan"));
+            info.vulkan = Metric::na(t!("o Bira PC Monitor foi compilado sem a feature vulkan"));
         }
 
         if dev.vendor == 0x10DE {

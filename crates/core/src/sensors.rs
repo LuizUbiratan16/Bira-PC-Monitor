@@ -318,7 +318,7 @@ impl SlowChannels {
             return;
         }
         let (tx, rx) = channel();
-        let worker = thread::Builder::new().name("corez-lentos".into()).spawn(move || {
+        let worker = thread::Builder::new().name("bira-lentos".into()).spawn(move || {
             let batch = slow
                 .iter()
                 .map(|c| {

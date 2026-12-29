@@ -10,7 +10,7 @@ mod widgets;
 use std::{path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
-use corez_core::{
+use bira_pc_monitor_core::{
     SysRoot, bench, collect_once,
     i18n::{self, Language, language, tr},
     report, t,
@@ -77,7 +77,7 @@ fn main() -> Result<()> {
         return Ok(());
     }
     if args.version {
-        println!("corez {}", env!("CARGO_PKG_VERSION"));
+        println!("bira-pc-monitor {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
     if args.report.is_some() || args.bench {
@@ -85,14 +85,14 @@ fn main() -> Result<()> {
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("CoreZ")
-            .with_app_id("corez")
+            .with_title("Bira PC Monitor")
+            .with_app_id("bira-pc-monitor")
             .with_inner_size([860.0, 680.0])
             .with_min_inner_size([640.0, 480.0]),
         ..Default::default()
     };
     eframe::run_native(
-        "corez",
+        "bira-pc-monitor",
         options,
         Box::new(move |cc| {
             Ok(Box::new(app::App::new(&cc.egui_ctx, settings, settings::path(), args.screenshots)?))

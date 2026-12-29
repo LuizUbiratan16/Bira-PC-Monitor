@@ -1,4 +1,4 @@
-# CoreZ
+# Bira PC Monitor
 
 Inspeção e telemetria de hardware para Linux (X11 e Wayland), reunindo as funções do CPU-Z e do GPU-Z em uma interface só. Lê direto do kernel e dos drivers, roda sem root e não simula dados: o que não puder ser lido aparece como **N/A**, com o motivo no tooltip.
 
@@ -20,11 +20,11 @@ A [documentação detalhada](docs/DOCUMENTACAO.md) explica o que foi feito, como
 
 ## Temas e idiomas
 
-O botão **Configurações** troca o tema (claro, escuro ou padrão do sistema) e o idioma (português, inglês, francês, alemão ou padrão do sistema). A troca vale na hora, e a escolha fica em `~/.config/corez/config.json`.
+O botão **Configurações** troca o tema (claro, escuro ou padrão do sistema) e o idioma (português, inglês, francês, alemão ou padrão do sistema). A troca vale na hora, e a escolha fica em `~/.config/bira-pc-monitor/config.json`. Se só existir o arquivo do nome antigo (`~/.config/corez/config.json`), ele é aproveitado.
 
 ![Tema claro](docs/tema-claro.png)
 
-- O tema do sistema vem do portal XDG (`org.freedesktop.appearance`), e o CoreZ acompanha as mudanças enquanto está aberto. Sem o portal ou o `gdbus`, usa o escuro.
+- O tema do sistema vem do portal XDG (`org.freedesktop.appearance`), e o Bira PC Monitor acompanha as mudanças enquanto está aberto. Sem o portal ou o `gdbus`, usa o escuro.
 - O idioma do sistema vem de `LC_ALL`, `LC_MESSAGES` ou `LANG`. Outros idiomas caem no inglês.
 - O relatório em PDF, os motivos de N/A e a linha de comando seguem o idioma escolhido. No JSON, só rótulos e motivos mudam; as chaves e os números são sempre iguais.
 - Nomes vindos do hardware ou do kernel, como `Package id 0`, não são traduzidos.
@@ -37,14 +37,14 @@ Precisa do Rust 1.95 ou mais novo.
 cargo build --release
 ```
 
-O binário fica em `target/release/corez`. Para instalar no menu:
+O binário fica em `target/release/bira-pc-monitor`. Para instalar no menu:
 
 ```bash
-install -Dm755 target/release/corez ~/.local/bin/corez
+install -Dm755 target/release/bira-pc-monitor ~/.local/bin/bira-pc-monitor
 ```
 
 ```bash
-install -Dm644 packaging/corez.desktop ~/.local/share/applications/corez.desktop
+install -Dm644 packaging/bira-pc-monitor.desktop ~/.local/share/applications/bira-pc-monitor.desktop
 ```
 
 ### Dependências do sistema
@@ -74,16 +74,16 @@ cargo build --release --no-default-features
 ## Linha de comando
 
 ```
-corez --report ARQUIVO       Salva o relatório em .pdf ou .json, sem abrir janela (- imprime o JSON)
-corez --bench                Benchmark, sozinho ou com --report
-corez --screenshots DIR      Imagem de cada aba
-corez --lang pt|en|fr|de     Idioma, só nesta execução
-corez --theme TEMA           system, light ou dark, só nesta execução
+bira-pc-monitor --report ARQUIVO       Salva o relatório em .pdf ou .json, sem abrir janela (- imprime o JSON)
+bira-pc-monitor --bench                Benchmark, sozinho ou com --report
+bira-pc-monitor --screenshots DIR      Imagem de cada aba
+bira-pc-monitor --lang pt|en|fr|de     Idioma, só nesta execução
+bira-pc-monitor --theme TEMA           system, light ou dark, só nesta execução
 ```
 
 ## Permissões
 
-O CoreZ nunca roda como root. Três grupos de dados são restritos pelo kernel:
+O Bira PC Monitor nunca roda como root. Três grupos de dados são restritos pelo kernel:
 
 | Dado | Restrição | Como liberar |
 |---|---|---|
@@ -91,7 +91,7 @@ O CoreZ nunca roda como root. Três grupos de dados são restritos pelo kernel:
 | Potência do processador | `/sys/class/powercap/*/energy_uj` só para root | Regra abaixo |
 | SPD | O módulo do kernel precisa estar carregado | `sudo modprobe ee1004` (DDR4), `spd5118` (DDR5) ou `at24` (DDR3) |
 
-Para liberar a potência ao grupo `wheel` de forma permanente, crie `/etc/tmpfiles.d/corez.conf`:
+Para liberar a potência ao grupo `wheel` de forma permanente, crie `/etc/tmpfiles.d/bira-pc-monitor.conf`:
 
 ```
 z /sys/class/powercap/intel-rapl:*/energy_uj 0440 root wheel -
@@ -122,7 +122,7 @@ crates/core             Backend, sem dependência de UI
   src/report.rs         Modelo do relatório e JSON
   src/report/pdf.rs     Desenho do PDF
   tests/fixtures/       Leituras reais anonimizadas
-crates/ui               Binário corez (egui)
+crates/ui               Binário bira-pc-monitor (egui)
 ```
 
 Uma thread dedicada roda os coletores e publica um `Arc<Snapshot>` em um canal limitado. A UI só redesenha quando chega um snapshot ou há interação. Um coletor que falhe, ou mesmo entre em pânico, vira um aviso na barra de status sem afetar os outros.
@@ -140,7 +140,7 @@ Uma thread dedicada roda os coletores e publica um `Arc<Snapshot>` em um canal l
 
 ## Benchmark
 
-Cada unidade de trabalho repete as mesmas contas e confere uma soma de verificação, então uma CPU instável é detectada. 1000 pontos equivalem a um núcleo do Core i3-1115G4 a 4,1 GHz. Compare apenas resultados com a mesma versão (`corez-bench-1`) e binários `--release`. Os pontos não têm relação com os do CPU-Z.
+Cada unidade de trabalho repete as mesmas contas e confere uma soma de verificação, então uma CPU instável é detectada. 1000 pontos equivalem a um núcleo do Core i3-1115G4 a 4,1 GHz. Compare apenas resultados com a mesma versão (`bira-bench-1`) e binários `--release`. Os pontos não têm relação com os do CPU-Z.
 
 ## O que foi testado
 
@@ -154,7 +154,7 @@ Os backends de **AMD, NVIDIA, Intel `xe`, DDR3 e DDR5** seguem a documentação 
 - Codinomes e litografias vêm de uma tabela interna. Modelos novos aparecem como N/A até serem incluídos.
 - O TDP só aparece em CPUs que o informam pelo RAPL, em geral Intel.
 - O bus é o valor nominal do CPUID, não uma medição. CPUs AMD não o informam.
-- Alguns sensores ACPI são valores fixos do firmware. O CoreZ mostra o que o firmware responde.
+- Alguns sensores ACPI são valores fixos do firmware. O Bira PC Monitor mostra o que o firmware responde.
 - GPUs fora do barramento PCI (SoCs ARM) e conectadas com o programa aberto não são detectadas.
 
 ## O que falta para a paridade com CPU-Z e GPU-Z no Windows

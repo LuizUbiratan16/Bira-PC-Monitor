@@ -10,7 +10,7 @@ pub mod spd;
 
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
-use corez_core::{
+use bira_pc_monitor_core::{
     i18n::{Text, tr},
     t,
 };
@@ -90,7 +90,7 @@ impl State {
         self.smbios.is_some()
     }
 
-    /// Pede ao polkit para ler a tabela SMBIOS uma única vez. O CoreZ continua sem privilégios.
+    /// Pede ao polkit para ler a tabela SMBIOS uma única vez. O Bira PC Monitor continua sem privilégios.
     pub fn request_smbios(&mut self, ctx: &egui::Context) {
         let (tx, rx) = channel();
         let ctx = ctx.clone();
@@ -98,7 +98,7 @@ impl State {
         self.smbios_error = None;
         std::thread::spawn(move || {
             let result = std::process::Command::new("pkexec")
-                .args(["/usr/bin/cat", corez_core::smbios::TABLE_PATH])
+                .args(["/usr/bin/cat", bira_pc_monitor_core::smbios::TABLE_PATH])
                 .output()
                 .map_err(|e| t!("não foi possível executar o pkexec (pacote polkit): {0}", e.to_string()))
                 .and_then(|out| match out.status.code() {
