@@ -8,21 +8,36 @@ use crate::{CollectError, Result};
 
 /// Raiz de `/proc` e `/sys`. Os testes apontam para um diretório de fixtures.
 #[derive(Debug, Clone)]
-pub struct SysRoot(PathBuf);
+pub struct SysRoot {
+    path: PathBuf,
+    host: bool,
+}
 
 impl Default for SysRoot {
     fn default() -> Self {
-        Self(PathBuf::from("/"))
+        Self::new("/")
     }
 }
 
 impl SysRoot {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self(root.into())
+        Self { path: root.into(), host: true }
+    }
+
+    /// Lê só o que está sob `root`: sem CPUID, Vulkan nem NVML da máquina, e com o `nvidia-smi`
+    /// em `root/usr/bin`. É o que torna um teste com fixtures reproduzível.
+    #[doc(hidden)]
+    pub fn isolated(root: impl Into<PathBuf>) -> Self {
+        Self { path: root.into(), host: false }
+    }
+
+    /// Se as consultas que não passam por arquivos (CPUID, Vulkan, NVML) valem para esta raiz.
+    pub(crate) fn is_host(&self) -> bool {
+        self.host
     }
 
     pub fn path(&self, absolute: &str) -> PathBuf {
-        self.0.join(absolute.trim_start_matches('/'))
+        self.path.join(absolute.trim_start_matches('/'))
     }
 }
 

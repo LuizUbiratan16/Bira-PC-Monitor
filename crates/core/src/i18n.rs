@@ -239,8 +239,10 @@ mod tests {
         }
         let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let mut used = BTreeSet::new();
-        visit(&crates.join("core/src"), &mut used);
-        visit(&crates.join("ui/src"), &mut used);
+        // Todos os crates, para que dividir o projeto não esconda mensagens sem tradução.
+        for member in fs::read_dir(crates).unwrap().flatten() {
+            visit(&member.path().join("src"), &mut used);
+        }
         let known: BTreeSet<String> = catalog::ENTRIES.iter().map(|e| e[0].to_owned()).collect();
         assert!(used.len() > 100, "a busca no código falhou");
         assert_eq!(used.difference(&known).collect::<Vec<_>>(), Vec::<&String>::new(), "sem tradução");

@@ -1,0 +1,1220 @@
+{
+  "cpu": {
+    "cores": [
+      {
+        "cpu": 0,
+        "load_percent": {
+          "note": "nenhum jiffy decorrido desde a última amostra",
+          "value": null
+        },
+        "mhz": {
+          "value": 1200.0
+        }
+      },
+      {
+        "cpu": 1,
+        "load_percent": {
+          "note": "nenhum jiffy decorrido desde a última amostra",
+          "value": null
+        },
+        "mhz": {
+          "value": 1300.0
+        }
+      },
+      {
+        "cpu": 2,
+        "load_percent": {
+          "note": "nenhum jiffy decorrido desde a última amostra",
+          "value": null
+        },
+        "mhz": {
+          "value": 1400.0
+        }
+      },
+      {
+        "cpu": 3,
+        "load_percent": {
+          "note": "nenhum jiffy decorrido desde a última amostra",
+          "value": null
+        },
+        "mhz": {
+          "note": "lido de /proc/cpuinfo",
+          "value": 4112.058
+        }
+      }
+    ],
+    "energy_preference": {
+      "value": "balance_performance"
+    },
+    "fastest_mhz": {
+      "value": 4112.058
+    },
+    "governor": {
+      "value": "powersave"
+    },
+    "load_percent": {
+      "note": "nenhum jiffy decorrido desde a última amostra",
+      "value": null
+    },
+    "multiplier": {
+      "note": "depende do bus, que esta CPU não informa",
+      "value": null
+    }
+  },
+  "errors": [],
+  "gpus": [
+    {
+      "core_mhz": {
+        "note": "no instante da leitura o núcleo estava desligado por ociosidade (RC6)",
+        "value": 0.0
+      },
+      "fan_percent": {
+        "note": "a iGPU não tem ventoinha própria",
+        "value": null
+      },
+      "fan_rpm": {
+        "note": "a iGPU não tem ventoinha própria",
+        "value": null
+      },
+      "hotspot_c": {
+        "note": "a Intel não expõe hotspot",
+        "value": null
+      },
+      "link_current": {
+        "note": "<root>/sys/bus/pci/devices/0000:00:02.0/current_link_speed não existe: o kernel ou o driver atual não expõe este dado",
+        "value": null
+      },
+      "load_percent": {
+        "note": "engine mais ocupada, somando os processos do seu usuário (fdinfo do DRM)",
+        "value": 0.0
+      },
+      "memory_load_percent": {
+        "note": "o driver da Intel não publica o uso do controlador de memória",
+        "value": null
+      },
+      "memory_mhz": {
+        "note": "a iGPU usa a RAM do sistema; veja a aba Memória",
+        "value": null
+      },
+      "memory_temperature_c": {
+        "note": "este driver não expõe a métrica",
+        "value": null
+      },
+      "power_w": {
+        "note": "medida pelo domínio Uncore do RAPL na aba Sensores, restrito ao root",
+        "value": null
+      },
+      "shared_used_mib": {
+        "note": "soma dos seus processos; buffers compartilhados entre eles contam mais de uma vez",
+        "value": 267.57421875
+      },
+      "temperature_c": {
+        "note": "a iGPU não tem sensor próprio; veja a temperatura do pacote na aba Sensores",
+        "value": null
+      },
+      "vram_used_mib": {
+        "note": "GPU integrada: não tem VRAM própria",
+        "value": null
+      }
+    },
+    {
+      "core_mhz": {
+        "value": 500.0
+      },
+      "fan_percent": {
+        "value": 25.09803921568627
+      },
+      "fan_rpm": {
+        "value": 900.0
+      },
+      "hotspot_c": {
+        "value": 61.0
+      },
+      "link_current": {
+        "value": "x16 @ 16.0 GT/s"
+      },
+      "load_percent": {
+        "value": 37.0
+      },
+      "memory_load_percent": {
+        "note": "<root>/sys/bus/pci/devices/0000:03:00.0/mem_busy_percent não existe: o kernel ou o driver atual não expõe este dado",
+        "value": null
+      },
+      "memory_mhz": {
+        "value": 96.0
+      },
+      "memory_temperature_c": {
+        "value": 58.0
+      },
+      "power_w": {
+        "value": 35.0
+      },
+      "shared_used_mib": {
+        "value": 256.0
+      },
+      "temperature_c": {
+        "value": 52.0
+      },
+      "vram_used_mib": {
+        "value": 1024.0
+      }
+    },
+    {
+      "core_mhz": {
+        "value": 1320.0
+      },
+      "fan_percent": {
+        "note": "nvidia-smi respondeu [N/A] para este campo",
+        "value": null
+      },
+      "fan_rpm": {
+        "note": "o nvidia-smi só informa a ventoinha em %",
+        "value": null
+      },
+      "hotspot_c": {
+        "note": "a NVML pública não expõe o hotspot; no Windows o GPU-Z usa a NVAPI",
+        "value": null
+      },
+      "link_current": {
+        "note": "<root>/sys/bus/pci/devices/0000:04:00.0/current_link_speed não existe: o kernel ou o driver atual não expõe este dado",
+        "value": null
+      },
+      "load_percent": {
+        "value": 7.0
+      },
+      "memory_load_percent": {
+        "value": 2.0
+      },
+      "memory_mhz": {
+        "value": 7300.0
+      },
+      "memory_temperature_c": {
+        "note": "este driver não expõe a métrica",
+        "value": null
+      },
+      "power_w": {
+        "value": 38.51
+      },
+      "shared_used_mib": {
+        "note": "este driver não expõe a métrica",
+        "value": null
+      },
+      "temperature_c": {
+        "value": 45.0
+      },
+      "vram_used_mib": {
+        "value": 1024.0
+      }
+    }
+  ],
+  "memory": {
+    "available_mib": {
+      "value": 17548.90625
+    },
+    "cached_mib": {
+      "value": 5104.8046875
+    },
+    "swap_total_mib": {
+      "value": 8191.99609375
+    },
+    "swap_used_mib": {
+      "value": 0.0
+    },
+    "total_mib": {
+      "value": 23760.55859375
+    },
+    "used_mib": {
+      "value": 6211.65234375
+    },
+    "used_percent": {
+      "value": 26.142703334356455
+    }
+  },
+  "sensors": [
+    {
+      "average": null,
+      "current": {
+        "note": "nenhum jiffy decorrido desde a última amostra",
+        "value": null
+      },
+      "group": "CPU",
+      "id": "cpu.load",
+      "kind": "Load",
+      "label": "Uso total",
+      "max": null,
+      "min": null,
+      "unit": "%"
+    },
+    {
+      "average": null,
+      "current": {
+        "note": "nenhum jiffy decorrido desde a última amostra",
+        "value": null
+      },
+      "group": "CPU",
+      "id": "cpu.0.load",
+      "kind": "Load",
+      "label": "Uso CPU 0",
+      "max": null,
+      "min": null,
+      "unit": "%"
+    },
+    {
+      "average": 1200.0,
+      "current": {
+        "value": 1200.0
+      },
+      "group": "CPU",
+      "id": "cpu.0.clock",
+      "kind": "Clock",
+      "label": "Clock CPU 0",
+      "max": 1200.0,
+      "min": 1200.0,
+      "unit": "MHz"
+    },
+    {
+      "average": null,
+      "current": {
+        "note": "nenhum jiffy decorrido desde a última amostra",
+        "value": null
+      },
+      "group": "CPU",
+      "id": "cpu.1.load",
+      "kind": "Load",
+      "label": "Uso CPU 1",
+      "max": null,
+      "min": null,
+      "unit": "%"
+    },
+    {
+      "average": 1300.0,
+      "current": {
+        "value": 1300.0
+      },
+      "group": "CPU",
+      "id": "cpu.1.clock",
+      "kind": "Clock",
+      "label": "Clock CPU 1",
+      "max": 1300.0,
+      "min": 1300.0,
+      "unit": "MHz"
+    },
+    {
+      "average": null,
+      "current": {
+        "note": "nenhum jiffy decorrido desde a última amostra",
+        "value": null
+      },
+      "group": "CPU",
+      "id": "cpu.2.load",
+      "kind": "Load",
+      "label": "Uso CPU 2",
+      "max": null,
+      "min": null,
+      "unit": "%"
+    },
+    {
+      "average": 1400.0,
+      "current": {
+        "value": 1400.0
+      },
+      "group": "CPU",
+      "id": "cpu.2.clock",
+      "kind": "Clock",
+      "label": "Clock CPU 2",
+      "max": 1400.0,
+      "min": 1400.0,
+      "unit": "MHz"
+    },
+    {
+      "average": null,
+      "current": {
+        "note": "nenhum jiffy decorrido desde a última amostra",
+        "value": null
+      },
+      "group": "CPU",
+      "id": "cpu.3.load",
+      "kind": "Load",
+      "label": "Uso CPU 3",
+      "max": null,
+      "min": null,
+      "unit": "%"
+    },
+    {
+      "average": 4112.058,
+      "current": {
+        "note": "lido de /proc/cpuinfo",
+        "value": 4112.058
+      },
+      "group": "CPU",
+      "id": "cpu.3.clock",
+      "kind": "Clock",
+      "label": "Clock CPU 3",
+      "max": 4112.058,
+      "min": 4112.058,
+      "unit": "MHz"
+    },
+    {
+      "average": 26.142703334356455,
+      "current": {
+        "value": 26.142703334356455
+      },
+      "group": "Memória",
+      "id": "mem.used",
+      "kind": "Load",
+      "label": "Uso da RAM",
+      "max": 26.142703334356455,
+      "min": 26.142703334356455,
+      "unit": "%"
+    },
+    {
+      "average": 0.0,
+      "current": {
+        "note": "engine mais ocupada, somando os processos do seu usuário (fdinfo do DRM)",
+        "value": 0.0
+      },
+      "group": "GPU 0",
+      "id": "gpu.0.load",
+      "kind": "Load",
+      "label": "Uso",
+      "max": 0.0,
+      "min": 0.0,
+      "unit": "%"
+    },
+    {
+      "average": 0.0,
+      "current": {
+        "note": "no instante da leitura o núcleo estava desligado por ociosidade (RC6)",
+        "value": 0.0
+      },
+      "group": "GPU 0",
+      "id": "gpu.0.core",
+      "kind": "Clock",
+      "label": "Clock do núcleo",
+      "max": 0.0,
+      "min": 0.0,
+      "unit": "MHz"
+    },
+    {
+      "average": null,
+      "current": {
+        "note": "a iGPU usa a RAM do sistema; veja a aba Memória",
+        "value": null
+      },
+      "group": "GPU 0",
+      "id": "gpu.0.memory",
+      "kind": "Clock",
+      "label": "Clock da memória",
+      "max": null,
+      "min": null,
+      "unit": "MHz"
+    },
+    {
+      "average": null,
+      "current": {
+        "note": "a iGPU não tem sensor próprio; veja a temperatura do pacote na aba Sensores",
+        "value": null
+      },
+      "group": "GPU 0",
+      "id": "gpu.0.temp",
+      "kind": "Temperature",
+      "label": "Temperatura",
+      "max": null,
+      "min": null,
+      "unit": "°C"
+    },
+    {
+      "average": null,
+      "current": {
+        "note": "a iGPU não tem ventoinha própria",
+        "value": null
+      },
+      "group": "GPU 0",
+      "id": "gpu.0.fan",
+      "kind": "FanDuty",
+      "label": "Ventoinha",
+      "max": null,
+      "min": null,
+      "unit": "%"
+    },
+    {
+      "average": null,
+      "current": {
+        "note": "medida pelo domínio Uncore do RAPL na aba Sensores, restrito ao root",
+        "value": null
+      },
+      "group": "GPU 0",
+      "id": "gpu.0.power",
+      "kind": "Power",
+      "label": "Potência",
+      "max": null,
+      "min": null,
+      "unit": "W"
+    },
+    {
+      "average": 37.0,
+      "current": {
+        "value": 37.0
+      },
+      "group": "GPU 1",
+      "id": "gpu.1.load",
+      "kind": "Load",
+      "label": "Uso",
+      "max": 37.0,
+      "min": 37.0,
+      "unit": "%"
+    },
+    {
+      "average": 500.0,
+      "current": {
+        "value": 500.0
+      },
+      "group": "GPU 1",
+      "id": "gpu.1.core",
+      "kind": "Clock",
+      "label": "Clock do núcleo",
+      "max": 500.0,
+      "min": 500.0,
+      "unit": "MHz"
+    },
+    {
+      "average": 96.0,
+      "current": {
+        "value": 96.0
+      },
+      "group": "GPU 1",
+      "id": "gpu.1.memory",
+      "kind": "Clock",
+      "label": "Clock da memória",
+      "max": 96.0,
+      "min": 96.0,
+      "unit": "MHz"
+    },
+    {
+      "average": 7.0,
+      "current": {
+        "value": 7.0
+      },
+      "group": "GPU 2",
+      "id": "gpu.2.load",
+      "kind": "Load",
+      "label": "Uso",
+      "max": 7.0,
+      "min": 7.0,
+      "unit": "%"
+    },
+    {
+      "average": 1320.0,
+      "current": {
+        "value": 1320.0
+      },
+      "group": "GPU 2",
+      "id": "gpu.2.core",
+      "kind": "Clock",
+      "label": "Clock do núcleo",
+      "max": 1320.0,
+      "min": 1320.0,
+      "unit": "MHz"
+    },
+    {
+      "average": 7300.0,
+      "current": {
+        "value": 7300.0
+      },
+      "group": "GPU 2",
+      "id": "gpu.2.memory",
+      "kind": "Clock",
+      "label": "Clock da memória",
+      "max": 7300.0,
+      "min": 7300.0,
+      "unit": "MHz"
+    },
+    {
+      "average": 45.0,
+      "current": {
+        "value": 45.0
+      },
+      "group": "GPU 2",
+      "id": "gpu.2.temp",
+      "kind": "Temperature",
+      "label": "Temperatura",
+      "max": 45.0,
+      "min": 45.0,
+      "unit": "°C"
+    },
+    {
+      "average": null,
+      "current": {
+        "note": "nvidia-smi respondeu [N/A] para este campo",
+        "value": null
+      },
+      "group": "GPU 2",
+      "id": "gpu.2.fan",
+      "kind": "FanDuty",
+      "label": "Ventoinha",
+      "max": null,
+      "min": null,
+      "unit": "%"
+    },
+    {
+      "average": 38.51,
+      "current": {
+        "value": 38.51
+      },
+      "group": "GPU 2",
+      "id": "gpu.2.power",
+      "kind": "Power",
+      "label": "Potência",
+      "max": 38.51,
+      "min": 38.51,
+      "unit": "W"
+    },
+    {
+      "average": 58.0,
+      "current": {
+        "value": 58.0
+      },
+      "group": "CPU (coretemp)",
+      "id": "hwmon.coretemp.hwmon0.temp1",
+      "kind": "Temperature",
+      "label": "Package id 0",
+      "max": 58.0,
+      "min": 58.0,
+      "unit": "°C"
+    },
+    {
+      "average": 48.85,
+      "current": {
+        "value": 48.85
+      },
+      "group": "nvme (nvme0)",
+      "id": "hwmon.nvme.nvme0.temp1",
+      "kind": "Temperature",
+      "label": "Composite",
+      "max": 48.85,
+      "min": 48.85,
+      "unit": "°C"
+    },
+    {
+      "average": 12.688,
+      "current": {
+        "value": 12.688
+      },
+      "group": "BAT1",
+      "id": "hwmon.BAT1.hwmon2.in0",
+      "kind": "Voltage",
+      "label": "Tensão 0",
+      "max": 12.688,
+      "min": 12.688,
+      "unit": "V"
+    },
+    {
+      "average": 0.0,
+      "current": {
+        "value": 0.0
+      },
+      "group": "Potência (RAPL)",
+      "id": "rapl.0",
+      "kind": "Power",
+      "label": "Pacote 0",
+      "max": 0.0,
+      "min": 0.0,
+      "unit": "W"
+    },
+    {
+      "average": 0.0,
+      "current": {
+        "value": 0.0
+      },
+      "group": "Potência (RAPL)",
+      "id": "rapl.0:0",
+      "kind": "Power",
+      "label": "Cores",
+      "max": 0.0,
+      "min": 0.0,
+      "unit": "W"
+    }
+  ],
+  "sequence": 2,
+  "static": {
+    "board": {
+      "bios_date": {
+        "value": "08/24/2023"
+      },
+      "bios_release": {
+        "value": "15.63"
+      },
+      "bios_vendor": {
+        "value": "Insyde"
+      },
+      "bios_version": {
+        "value": "F.63"
+      },
+      "boot_mode": {
+        "value": "UEFI"
+      },
+      "chassis": {
+        "value": "Notebook"
+      },
+      "chipset": {
+        "value": "Intel Corporation Tiger Lake-LP LPC Controller [8086:a082]"
+      },
+      "ec_release": {
+        "note": "o fabricante não preencheu ec_firmware_release no SMBIOS",
+        "value": null
+      },
+      "host_bridge": {
+        "value": "Intel Corporation 11th Gen Core Processor Host Bridge [8086:9a14]"
+      },
+      "model": {
+        "value": "881D"
+      },
+      "revision": {
+        "value": "50.34"
+      },
+      "secure_boot": {
+        "value": "Ativado"
+      },
+      "system_name": {
+        "value": "HP 250 G8 Notebook PC"
+      },
+      "system_vendor": {
+        "value": "HP"
+      },
+      "vendor": {
+        "value": "HP"
+      }
+    },
+    "cpu": {
+      "base_mhz": {
+        "value": 3000.0
+      },
+      "bus_mhz": {
+        "note": "a CPU não informa o bus pelo CPUID 0x16; medir exigiria acesso a MSR",
+        "value": null
+      },
+      "caches": [
+        {
+          "instances": 2,
+          "kind": "Data",
+          "level": 1,
+          "line_bytes": {
+            "value": 64
+          },
+          "sets": {
+            "value": 64
+          },
+          "shared_by": 2,
+          "size_kib": 48,
+          "ways": {
+            "value": 12
+          }
+        },
+        {
+          "instances": 2,
+          "kind": "Instruction",
+          "level": 1,
+          "line_bytes": {
+            "value": 64
+          },
+          "sets": {
+            "value": 64
+          },
+          "shared_by": 2,
+          "size_kib": 32,
+          "ways": {
+            "value": 8
+          }
+        },
+        {
+          "instances": 2,
+          "kind": "Unified",
+          "level": 2,
+          "line_bytes": {
+            "value": 64
+          },
+          "sets": {
+            "value": 1024
+          },
+          "shared_by": 2,
+          "size_kib": 1280,
+          "ways": {
+            "value": 20
+          }
+        },
+        {
+          "instances": 1,
+          "kind": "Unified",
+          "level": 3,
+          "line_bytes": {
+            "value": 64
+          },
+          "sets": {
+            "value": 8192
+          },
+          "shared_by": 4,
+          "size_kib": 6144,
+          "ways": {
+            "value": 12
+          }
+        }
+      ],
+      "codename": {
+        "value": "Tiger Lake"
+      },
+      "cores": 2,
+      "family": {
+        "value": 6
+      },
+      "instructions": [
+        "MMX",
+        "SSE",
+        "SSE2",
+        "SSE3",
+        "SSSE3",
+        "SSE4.1",
+        "SSE4.2",
+        "x86-64",
+        "VT-x",
+        "AES",
+        "CLMUL",
+        "SHA",
+        "F16C",
+        "FMA3",
+        "BMI1",
+        "BMI2",
+        "AVX",
+        "AVX2",
+        "VAES",
+        "GFNI",
+        "AVX-512F",
+        "AVX-512DQ",
+        "AVX-512BW",
+        "AVX-512VL",
+        "AVX-512CD",
+        "AVX-512IFMA",
+        "AVX-512VBMI",
+        "AVX-512VBMI2",
+        "AVX-512VNNI",
+        "AVX-512BITALG",
+        "AVX-512VPOPCNTDQ",
+        "AVX-512VP2INTERSECT"
+      ],
+      "lithography": {
+        "value": "10 nm SuperFin"
+      },
+      "max_mhz": {
+        "value": 4100.0
+      },
+      "microcode": {
+        "value": "0xbe"
+      },
+      "min_mhz": {
+        "value": 400.0
+      },
+      "model": {
+        "value": 140
+      },
+      "name": "11th Gen Intel(R) Core(TM) i3-1115G4 @ 3.00GHz",
+      "power_limit_long_w": {
+        "value": 17.0
+      },
+      "power_limit_short_w": {
+        "value": 35.0
+      },
+      "scaling_driver": {
+        "value": "intel_pstate"
+      },
+      "sockets": 1,
+      "stepping": {
+        "value": 1
+      },
+      "tdp_w": {
+        "value": 28.0
+      },
+      "threads": 4,
+      "topology": [
+        {
+          "core": 0,
+          "cpu": 0,
+          "package": 0
+        },
+        {
+          "core": 0,
+          "cpu": 1,
+          "package": 0
+        },
+        {
+          "core": 1,
+          "cpu": 2,
+          "package": 0
+        },
+        {
+          "core": 1,
+          "cpu": 3,
+          "package": 0
+        }
+      ],
+      "vendor": "GenuineIntel",
+      "x86_level": {
+        "value": "x86-64-v4"
+      }
+    },
+    "gpus": [
+      {
+        "backend": "sysfs + DRM fdinfo",
+        "bars": [
+          {
+            "index": 0,
+            "prefetchable": false,
+            "size": 16777216
+          },
+          {
+            "index": 2,
+            "prefetchable": true,
+            "size": 268435456
+          }
+        ],
+        "cuda": {
+          "note": "não se aplica: CUDA é exclusivo da NVIDIA",
+          "value": null
+        },
+        "driver": {
+          "value": "i915"
+        },
+        "driver_version": {
+          "note": "driver que acompanha o kernel, sem versão própria",
+          "value": null
+        },
+        "drm_card": {
+          "value": "card0"
+        },
+        "integrated": {
+          "value": true
+        },
+        "link_max": {
+          "note": "<root>/sys/bus/pci/devices/0000:00:02.0/max_link_speed não existe: o kernel ou o driver atual não expõe este dado",
+          "value": null
+        },
+        "max_core_mhz": {
+          "value": 1250.0
+        },
+        "name": "Tiger Lake-LP GT2 [UHD Graphics G4]",
+        "opencl": {
+          "note": "ICDs instalados no sistema, não necessariamente para esta GPU",
+          "value": "intel"
+        },
+        "pci_address": "0000:00:02.0",
+        "pci_id": "8086:9A78",
+        "power_limit_w": {
+          "note": "a iGPU divide o limite de potência do processador (aba CPU)",
+          "value": null
+        },
+        "revision": {
+          "value": "01"
+        },
+        "rocm": {
+          "note": "não se aplica: ROCm é da AMD",
+          "value": null
+        },
+        "subsystem_id": {
+          "value": "103C:881D"
+        },
+        "vbios": {
+          "note": "a iGPU usa o VBT embutido na UEFI; o driver não publica a versão",
+          "value": null
+        },
+        "vendor": "Intel Corporation",
+        "vram_total_mib": {
+          "note": "GPU integrada: não tem VRAM própria, usa a RAM do sistema",
+          "value": null
+        },
+        "vulkan": {
+          "note": "nenhum driver Vulkan instalado atende esta GPU",
+          "value": null
+        }
+      },
+      {
+        "backend": "amdgpu (sysfs)",
+        "bars": [],
+        "cuda": {
+          "note": "não se aplica: CUDA é exclusivo da NVIDIA",
+          "value": null
+        },
+        "driver": {
+          "value": "amdgpu"
+        },
+        "driver_version": {
+          "note": "driver que acompanha o kernel, sem versão própria",
+          "value": null
+        },
+        "drm_card": {
+          "value": "card1"
+        },
+        "integrated": {
+          "note": "o driver não informa se a GPU é integrada",
+          "value": null
+        },
+        "link_max": {
+          "value": "x16 @ 16.0 GT/s"
+        },
+        "max_core_mhz": {
+          "value": 2575.0
+        },
+        "name": "Navi 21 [Radeon RX 6900 XT]",
+        "opencl": {
+          "note": "ICDs instalados no sistema, não necessariamente para esta GPU",
+          "value": "intel"
+        },
+        "pci_address": "0000:03:00.0",
+        "pci_id": "1002:73BF",
+        "power_limit_w": {
+          "value": 255.0
+        },
+        "revision": {
+          "note": "revision ausente no sysfs",
+          "value": null
+        },
+        "rocm": {
+          "note": "o kernel tem suporte (/dev/kfd), mas o runtime ROCm não está instalado",
+          "value": null
+        },
+        "subsystem_id": {
+          "note": "subsystem ausente no sysfs",
+          "value": null
+        },
+        "vbios": {
+          "value": "113-D4120100-100"
+        },
+        "vendor": "Advanced Micro Devices, Inc. [AMD/ATI]",
+        "vram_total_mib": {
+          "value": 16368.0
+        },
+        "vulkan": {
+          "note": "nenhum driver Vulkan instalado atende esta GPU",
+          "value": null
+        }
+      },
+      {
+        "backend": "nvidia-smi",
+        "bars": [],
+        "cuda": {
+          "note": "libcuda.so.1 encontrada",
+          "value": "Disponível"
+        },
+        "driver": {
+          "value": "nvidia"
+        },
+        "driver_version": {
+          "value": "550.54.14"
+        },
+        "drm_card": {
+          "note": "o driver não registrou um dispositivo DRM",
+          "value": null
+        },
+        "integrated": {
+          "note": "o driver não informa se a GPU é integrada",
+          "value": null
+        },
+        "link_max": {
+          "note": "<root>/sys/bus/pci/devices/0000:04:00.0/max_link_speed não existe: o kernel ou o driver atual não expõe este dado",
+          "value": null
+        },
+        "max_core_mhz": {
+          "value": 2100.0
+        },
+        "name": "NVIDIA GeForce RTX 3060",
+        "opencl": {
+          "note": "ICDs instalados no sistema, não necessariamente para esta GPU",
+          "value": "intel"
+        },
+        "pci_address": "0000:04:00.0",
+        "pci_id": "10DE:2504",
+        "power_limit_w": {
+          "value": 170.0
+        },
+        "revision": {
+          "note": "revision ausente no sysfs",
+          "value": null
+        },
+        "rocm": {
+          "note": "não se aplica: ROCm é da AMD",
+          "value": null
+        },
+        "subsystem_id": {
+          "note": "subsystem ausente no sysfs",
+          "value": null
+        },
+        "vbios": {
+          "value": "94.06.25.00.5C"
+        },
+        "vendor": "NVIDIA Corporation",
+        "vram_total_mib": {
+          "value": 12288.0
+        },
+        "vulkan": {
+          "note": "nenhum driver Vulkan instalado atende esta GPU",
+          "value": null
+        }
+      }
+    ],
+    "kernel": "6.12.1-fixture",
+    "memory": {
+      "channels": {
+        "value": 1
+      },
+      "configured_mts": {
+        "value": 2667
+      },
+      "ecc": {
+        "value": "Sem ECC"
+      },
+      "installed_mib": {
+        "value": 8192
+      },
+      "kind": {
+        "value": "DDR4"
+      },
+      "max_capacity_mib": {
+        "value": 65536
+      },
+      "rated_mts": {
+        "value": 3200
+      },
+      "slots": {
+        "value": "1 de 2 ocupados"
+      },
+      "smbios": {
+        "value": {
+          "ecc": "Sem ECC",
+          "max_capacity_mib": 65536,
+          "modules": [
+            {
+              "bank": "",
+              "configured_mts": 2667,
+              "configured_volts": 1.2,
+              "form_factor": "SODIMM",
+              "kind": "DDR4",
+              "locator": "Controller0-ChannelA-DIMM0",
+              "manufacturer": "ADATA",
+              "part_number": "AD4S320038G22-BHYD",
+              "ranks": 1,
+              "rated_mts": 3200,
+              "size_mib": 8192
+            },
+            {
+              "bank": "",
+              "configured_mts": 2667,
+              "configured_volts": 1.2,
+              "form_factor": "SODIMM",
+              "kind": "DDR4",
+              "locator": "Controller1-ChannelA-DIMM0",
+              "manufacturer": "ADATA",
+              "part_number": "AD4S320038G22-BHYD",
+              "ranks": 1,
+              "rated_mts": 3200,
+              "size_mib": null
+            }
+          ],
+          "slots": 2
+        }
+      },
+      "spd_timings": {
+        "note": "perfil JEDEC do módulo 0-0050 no SPD; os timings ativos ficam no controlador de memória e o Linux não os expõe",
+        "value": "22-22-22-52 @ 3200 MT/s"
+      },
+      "usable_mib": {
+        "value": 23760
+      },
+      "voltage": {
+        "value": 1.2
+      }
+    },
+    "spd": {
+      "modules": [
+        {
+          "bus_address": "0-0050",
+          "crc_ok": true,
+          "device_width": 8,
+          "dram_manufacturer": "SK Hynix",
+          "jedec": [
+            {
+              "cl": 22,
+              "mts": 3200,
+              "tras": 52,
+              "trc": 74,
+              "trcd": 22,
+              "trp": 22
+            },
+            {
+              "cl": 22,
+              "mts": 2933,
+              "tras": 47,
+              "trc": 68,
+              "trcd": 21,
+              "trp": 21
+            },
+            {
+              "cl": 19,
+              "mts": 2666,
+              "tras": 43,
+              "trc": 61,
+              "trcd": 19,
+              "trp": 19
+            },
+            {
+              "cl": 17,
+              "mts": 2400,
+              "tras": 39,
+              "trc": 55,
+              "trcd": 17,
+              "trp": 17
+            },
+            {
+              "cl": 15,
+              "mts": 2133,
+              "tras": 35,
+              "trc": 49,
+              "trcd": 15,
+              "trp": 15
+            },
+            {
+              "cl": 13,
+              "mts": 1866,
+              "tras": 30,
+              "trc": 43,
+              "trcd": 13,
+              "trp": 13
+            },
+            {
+              "cl": 11,
+              "mts": 1600,
+              "tras": 26,
+              "trc": 37,
+              "trcd": 11,
+              "trp": 11
+            }
+          ],
+          "kind": "DDR4",
+          "manufactured": "2022, semana 30",
+          "manufacturer": "ADATA",
+          "max_mts": 3200,
+          "module_type": "SO-DIMM",
+          "overclock_profile": null,
+          "part_number": "AD4S320038G22-BHYD",
+          "ranks": 1,
+          "size_mib": 8192,
+          "timings_ns": {
+            "taa": 13.75,
+            "tck_min": 0.625,
+            "tras": 32.0,
+            "trc": 45.75,
+            "trcd": 13.75,
+            "trp": 13.75
+          }
+        }
+      ],
+      "notes": []
+    }
+  }
+}

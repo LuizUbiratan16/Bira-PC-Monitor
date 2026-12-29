@@ -144,7 +144,7 @@ impl GpuCollector {
             let mut probe: Box<dyn GpuProbe> = match (dev.driver.as_deref(), dev.vendor) {
                 (Some("amdgpu" | "radeon"), _) => Box::new(amd::AmdProbe::new(paths.clone())),
                 (Some("i915" | "xe"), _) => Box::new(intel::IntelProbe::new(root.clone(), paths.clone())),
-                (Some("nvidia"), _) => nvidia::probe(&paths),
+                (Some("nvidia"), _) => nvidia::probe(root, &paths),
                 _ => Box::new(Unsupported),
             };
             info.backend = probe.name().to_owned();
@@ -303,7 +303,7 @@ impl ComputeApis {
     fn detect(root: &SysRoot) -> Self {
         Self {
             #[cfg(feature = "vulkan")]
-            vulkan: vulkan::enumerate(),
+            vulkan: if root.is_host() { vulkan::enumerate() } else { Ok(Vec::new()) },
             cuda: has_library(root, "libcuda.so.1"),
             kfd: root.path("/dev/kfd").exists(),
             rocm: has_library(root, "libhsa-runtime64.so.1"),

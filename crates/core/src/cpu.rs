@@ -318,7 +318,7 @@ pub fn read_info(root: &SysRoot) -> Result<CpuInfo> {
     let topology = read_topology(root);
     let cores = topology.iter().map(|t| (t.package, t.core)).collect::<BTreeSet<_>>().len();
     let sockets = topology.iter().map(|t| t.package).collect::<BTreeSet<_>>().len();
-    let (cpuid_base, cpuid_bus) = cpuid_frequencies();
+    let (cpuid_base, cpuid_bus) = if root.is_host() { cpuid_frequencies() } else { (None, None) };
 
     let names = cpu_names::lookup(
         &proc.vendor,
@@ -555,6 +555,14 @@ mod tests {
         }
         assert!(!isa.iter().any(|i| i == "AMD-V"));
         assert_eq!(cpu_names::lookup("GenuineIntel", 6, 140, 1).unwrap().0, "Tiger Lake");
+    }
+
+    #[test]
+    fn parses_arm64_cpuinfo() {
+        let info = parse_cpuinfo(include_str!("../tests/fixtures/cpuinfo-arm64-cortex-a76.txt")).unwrap();
+        assert_eq!(info.threads, 4);
+        assert!(instruction_sets(&info.flags).iter().any(|i| i == "NEON"));
+        assert_eq!(x86_level(&info.flags), None);
     }
 
     #[test]

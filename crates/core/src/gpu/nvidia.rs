@@ -1,16 +1,19 @@
 //! NVIDIA proprietário: NVML carregada em runtime, com `nvidia-smi` como alternativa.
 
-use std::{process::Command, time::Instant};
+use std::{path::PathBuf, process::Command, time::Instant};
 
 use super::{GpuInfo, GpuLive, GpuPaths, GpuProbe};
-use crate::{CollectError, Metric, Result};
+use crate::{CollectError, Metric, Result, SysRoot};
 
-pub fn probe(paths: &GpuPaths) -> Box<dyn GpuProbe> {
+pub fn probe(root: &SysRoot, paths: &GpuPaths) -> Box<dyn GpuProbe> {
     #[cfg(feature = "nvidia")]
-    if let Ok(nvml) = nvml_wrapper::Nvml::init() {
+    if root.is_host()
+        && let Ok(nvml) = nvml_wrapper::Nvml::init()
+    {
         return Box::new(nvml_probe::NvmlProbe::new(nvml, paths.address.clone()));
     }
-    Box::new(SmiProbe { address: paths.address.clone() })
+    let program = if root.is_host() { PathBuf::from("nvidia-smi") } else { root.path("/usr/bin/nvidia-smi") };
+    Box::new(SmiProbe { program, address: paths.address.clone() })
 }
 
 fn no_hotspot() -> Metric<f64> {
@@ -101,6 +104,7 @@ mod nvml_probe {
 
 /// Usado quando a NVML não carrega ou o Bira PC Monitor foi compilado sem ela.
 struct SmiProbe {
+    program: PathBuf,
     address: String,
 }
 
@@ -143,7 +147,7 @@ pub fn parse_smi(line: &str) -> Result<SmiRow> {
 
 impl SmiProbe {
     fn query(&self) -> Result<SmiRow> {
-        let output = Command::new("nvidia-smi")
+        let output = Command::new(&self.program)
             .arg(format!("--id={}", self.address))
             .arg(format!("--query-gpu={QUERY}"))
             .arg("--format=csv,noheader,nounits")
