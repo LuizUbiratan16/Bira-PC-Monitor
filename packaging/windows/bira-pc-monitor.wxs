@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Instalador MSI, compilado com o WiX 5. Use packaging/windows/build-msi.ps1. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- O UpgradeCode nunca muda: é por ele que o Windows reconhece uma versão anterior. -->
+  <Package Name="Bira PC Monitor" Manufacturer="Bira PC Monitor" Version="$(Version)"
+           UpgradeCode="B44349F2-96AC-4CB0-9B0A-449C0C7E4FBE" Scope="perMachine" Language="1046">
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="Já existe uma versão mais nova do Bira PC Monitor instalada." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Bira PC Monitor" />
+    </StandardDirectory>
+    <Feature Id="Main" Title="Bira PC Monitor">
+      <Component Directory="INSTALLFOLDER">
+        <File Source="$(Exe)" Name="bira-pc-monitor.exe" KeyPath="yes">
+          <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Bira PC Monitor"
+                    WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
+        </File>
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

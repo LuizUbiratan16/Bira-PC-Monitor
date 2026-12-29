@@ -18,7 +18,7 @@ fn linux_snapshot_matches_the_golden_file() {
     fixture_tree::build(tmp.path());
     let snapshot = collect_once(SysRoot::isolated(tmp.path()), 2, Duration::from_millis(20)).unwrap();
 
-    let json = report::to_json(&snapshot, None).unwrap();
+    let json = report::to_json(&snapshot, &report::Benches::default()).unwrap();
     let mut json: serde_json::Value =
         serde_json::from_str(&json.replace(tmp.path().to_str().unwrap(), "<root>")).unwrap();
     // O que muda entre execuções, versões e máquinas.

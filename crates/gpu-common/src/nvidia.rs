@@ -35,8 +35,10 @@ fn no_hotspot() -> Metric<f64> {
 
 #[cfg(feature = "nvidia")]
 mod nvml_probe {
+    use bira_core::i18n::Text;
     use nvml_wrapper::{
         Device, Nvml,
+        bitmasks::device::ThrottleReasons,
         enum_wrappers::device::{Clock, TemperatureSensor},
         error::NvmlError,
     };
@@ -54,6 +56,31 @@ mod nvml_probe {
             Err(NvmlError::NotSupported) => Metric::na(t!("esta GPU não oferece a métrica pela NVML")),
             Err(e) => Metric::na(format!("NVML: {e}")),
         }
+    }
+
+    /// Ocioso e "nenhum" não são limites.
+    fn throttle(reasons: ThrottleReasons) -> Text {
+        let names: Vec<&str> = [
+            (ThrottleReasons::SW_POWER_CAP, "Power"),
+            (ThrottleReasons::HW_POWER_BRAKE_SLOWDOWN, "Power brake"),
+            (ThrottleReasons::SW_THERMAL_SLOWDOWN | ThrottleReasons::HW_THERMAL_SLOWDOWN, "Thermal"),
+            (ThrottleReasons::HW_SLOWDOWN, "HW slowdown"),
+            (ThrottleReasons::APPLICATIONS_CLOCKS_SETTING, "App clocks"),
+            (ThrottleReasons::SYNC_BOOST, "Sync boost"),
+            (ThrottleReasons::DISPLAY_CLOCK_SETTING, "Display clock"),
+        ]
+        .into_iter()
+        .filter(|(flag, _)| reasons.intersects(*flag))
+        .map(|(_, name)| name)
+        .collect();
+        if names.is_empty() { t!("Nenhum") } else { Text::raw(names.join(", ")) }
+    }
+
+    #[test]
+    fn idle_is_not_a_limit() {
+        assert_eq!(throttle(ThrottleReasons::GPU_IDLE), t!("Nenhum"));
+        let both = ThrottleReasons::SW_POWER_CAP | ThrottleReasons::HW_THERMAL_SLOWDOWN;
+        assert_eq!(throttle(both), Text::raw("Power, Thermal"));
     }
 
     impl NvmlProbe {
@@ -87,6 +114,8 @@ mod nvml_probe {
             info.vram_total_mib = metric(d.memory_info()).map(|m| m.total as f64 / 1_048_576.0);
             info.max_core_mhz = metric(d.max_clock_info(Clock::Graphics)).map(f64::from);
             info.power_limit_w = metric(d.enforced_power_limit()).map(|mw| f64::from(mw) / 1000.0);
+            info.cores = metric(d.num_cores()).map(|n| format!("{n} CUDA"));
+            info.bus_width_bits = metric(d.memory_bus_width());
         }
 
         fn sample(&mut self, _now: Instant, live: &mut GpuLive) {
@@ -100,6 +129,7 @@ mod nvml_probe {
                 }
             };
             let load = metric(d.utilization_rates());
+            live.throttle = metric(d.current_throttle_reasons()).map(throttle);
             live.load_percent = load.clone().map(|u| f64::from(u.gpu));
             live.memory_load_percent = load.map(|u| f64::from(u.memory));
             live.vram_used_mib = metric(d.memory_info()).map(|m| m.used as f64 / 1_048_576.0);

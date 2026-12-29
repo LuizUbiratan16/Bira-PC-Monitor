@@ -21,27 +21,10 @@ fn cpu_info() -> CpuInfo {
         name: "CPU falsa".into(),
         vendor: "Teste".into(),
         architecture: "mock".into(),
-        codename: Metric::default(),
-        lithography: Metric::default(),
-        family: Metric::default(),
-        model: Metric::default(),
-        stepping: Metric::default(),
-        microcode: Metric::default(),
         sockets: 1,
         cores: 1,
         threads: 1,
-        tdp_w: Metric::default(),
-        power_limit_long_w: Metric::default(),
-        power_limit_short_w: Metric::default(),
-        base_mhz: Metric::default(),
-        min_mhz: Metric::default(),
-        max_mhz: Metric::default(),
-        bus_mhz: Metric::default(),
-        scaling_driver: Metric::default(),
-        x86_level: Metric::default(),
-        instructions: Vec::new(),
-        caches: Vec::new(),
-        topology: Vec::new(),
+        ..CpuInfo::default()
     }
 }
 
@@ -129,23 +112,7 @@ fn gpu_info() -> GpuInfo {
         vendor: "Teste".into(),
         pci_address: String::new(),
         pci_id: String::new(),
-        subsystem_id: Metric::default(),
-        revision: Metric::default(),
-        drm_card: Metric::default(),
-        driver: Metric::default(),
-        driver_version: Metric::default(),
-        vbios: Metric::default(),
-        integrated: Metric::default(),
-        vram_total_mib: Metric::default(),
-        bars: Vec::new(),
-        link_max: Metric::default(),
-        max_core_mhz: Metric::default(),
-        power_limit_w: Metric::default(),
-        vulkan: Metric::default(),
-        cuda: Metric::default(),
-        rocm: Metric::default(),
-        opencl: Metric::default(),
-        backend: String::new(),
+        ..GpuInfo::default()
     };
     info.backend = "mock".into();
     info

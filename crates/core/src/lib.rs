@@ -14,6 +14,8 @@ pub mod cpu_names;
 mod error;
 pub mod format;
 pub mod gpu;
+pub mod gpu_bench;
+pub mod gpu_names;
 pub mod memory;
 mod metric;
 mod monitor;

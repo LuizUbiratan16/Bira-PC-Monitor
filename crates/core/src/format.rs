@@ -34,6 +34,15 @@ pub fn mts(v: &u32) -> String {
     format!("{v} MT/s")
 }
 
+pub fn gbs(v: &f64) -> String {
+    format!("{} GB/s", number(*v, 1))
+}
+
+/// Clock real da DRAM, metade da taxa de transferência.
+pub fn dram_mhz(mts: &u32) -> String {
+    format!("{} MHz", mts / 2)
+}
+
 /// MiB em GiB quando passa de 1 GiB.
 pub fn mib(v: &f64) -> String {
     if *v >= 1024.0 { format!("{} GiB", number(v / 1024.0, 2)) } else { format!("{} MiB", number(*v, 0)) }
@@ -58,6 +67,7 @@ mod tests {
             (rpm(&900.0), multiplier(&41.0), mts(&3200)),
             ("900 RPM".into(), "x41,0".into(), "3200 MT/s".into())
         );
+        assert_eq!((gbs(&25.6), dram_mhz(&3200)), ("25,6 GB/s".into(), "1600 MHz".into()));
         assert_eq!((mib(&512.0), whole_mib(&8192)), ("512 MiB".into(), "8,00 GiB".into()));
     }
 }

@@ -151,7 +151,7 @@ impl App {
         match self.tab {
             Tab::Cpu => tabs::cpu::show(ui, snapshot, &mut self.state),
             Tab::Caches => tabs::caches::show(ui, snapshot),
-            Tab::Mainboard => tabs::mainboard::show(ui, snapshot),
+            Tab::Mainboard => tabs::mainboard::show(ui, snapshot, &mut self.state),
             Tab::Memory => tabs::memory::show(ui, snapshot, &mut self.state),
             Tab::Spd => tabs::spd::show(ui, snapshot, &mut self.state),
             Tab::Graphics => tabs::graphics::show(ui, snapshot, &mut self.state),
@@ -161,13 +161,13 @@ impl App {
                 }
             }
             Tab::Bench => {
-                if tabs::bench::show(ui, snapshot, &mut self.state.bench) {
+                if tabs::bench::show(ui, snapshot, &mut self.state.bench, &mut self.state.gpu) {
                     self.tab = Tab::Report;
                 }
             }
             Tab::Report => {
                 let State { bench, report, .. } = &mut self.state;
-                tabs::report::show(ui, snapshot, bench.result(), report);
+                tabs::report::show(ui, snapshot, &bench.results(), report);
             }
         }
     }

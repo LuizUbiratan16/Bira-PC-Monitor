@@ -527,3 +527,8 @@ A UI só mudou na Sprint 7, com autorização, para compilar no Windows.
 **Não testado:** GPUs AMD, NVIDIA e Intel dedicadas, máquinas com duas GPUs, GPU suspensa, reinício do driver e link PCIe. Os valores com carga não foram comparados com outra ferramenta.
 
 **Indisponível:** temperatura da iGPU, que o driver não informa; potência em watts na AMD; BARs.
+
+### Depois da Sprint 8
+
+Além do plano acima, o projeto ganhou dados de GPU, CPU e memória no estilo CPU-Z e GPU-Z, um benchmark de GPU em Vulkan no `gpu-common` e os pacotes para distribuição (MSI e tar.gz), descritos na [documentação](DOCUMENTACAO.md#17-distribuição). No Windows, essas novidades dependem do CI e de teste em máquina real para serem consideradas validadas.
+

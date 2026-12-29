@@ -175,6 +175,16 @@ impl BoardInfo {
         }
     }
 
+    /// Completa o que só a tabela SMBIOS tem, quando ela chega depois, como na leitura autorizada
+    /// no Linux. O resto já veio do sistema.
+    pub fn add_smbios(&mut self, table: &[u8]) {
+        let Ok(found) = Self::from_smbios(table) else { return };
+        (self.slots, self.ports) = (found.slots, found.ports);
+        if !self.tpm.is_available() && found.tpm.is_available() {
+            self.tpm = found.tpm;
+        }
+    }
+
     /// O que a tabela SMBIOS diz. Boot, Secure Boot e chipset não estão nela: cabem à plataforma.
     pub fn from_smbios(table: &[u8]) -> Result<Self> {
         let mut board = Self::unavailable(t!("o firmware não preencheu este campo no SMBIOS"));
@@ -337,6 +347,17 @@ mod tests {
             ]
         );
         assert_eq!(b.tpm.value.as_deref(), Some("TPM 2.0 (STM)"));
+
+        let mut late = BoardInfo::unavailable(Text::raw("sysfs"));
+        late.model = Metric::ok("881D".into());
+        late.add_smbios(&[]);
+        assert!(late.slots.is_empty());
+        late.add_smbios(&table);
+        assert_eq!(
+            (late.ports, late.slots, late.tpm.value),
+            (b.ports.clone(), b.slots.clone(), b.tpm.value.clone())
+        );
+        assert_eq!(late.model.value.as_deref(), Some("881D"));
         assert_eq!(slot_kind(0xB7), None);
         assert_eq!(slot_kind(0xBC).as_deref(), Some("PCIe 4.0 x8"));
     }

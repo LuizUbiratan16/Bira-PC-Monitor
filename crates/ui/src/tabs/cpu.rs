@@ -1,8 +1,9 @@
 use bira_pc_monitor_core::{
     Metric, Snapshot,
     cpu::CoreKind,
-    format::{mhz, multiplier, percent, watts},
+    format::{mhz, multiplier, percent, volts, watts},
     i18n::tr,
+    report::multiplier_range,
     sensors::HISTORY_LEN,
     t,
 };
@@ -148,6 +149,7 @@ fn details(ui: &mut Ui, s: &Snapshot) {
             fields(ui, |ui| {
                 field_text(ui, tr("Codinome"), &c.codename);
                 field_text(ui, tr("Litografia"), &c.lithography);
+                field_text(ui, tr("Encaixe"), &c.package);
                 text(ui, tr("Arquitetura"), &c.architecture);
                 field_text(ui, tr("Nível"), &c.x86_level);
                 text(ui, tr("Cores / Threads"), format!("{} / {}", c.cores, c.threads));
@@ -164,9 +166,12 @@ fn details(ui: &mut Ui, s: &Snapshot) {
             title(ui, tr("Clocks e energia"), "");
             fields(ui, |ui| {
                 field(ui, tr("Multiplicador"), &s.cpu.multiplier, multiplier);
+                field(ui, tr("Faixa de multiplicador"), &c.multiplier_range(), multiplier_range);
                 field(ui, "Bus", &c.bus_mhz, mhz);
                 field(ui, tr("Mínimo"), &c.min_mhz, mhz);
                 field(ui, tr("Máximo"), &c.max_mhz, mhz);
+                field(ui, tr("Uncore máximo"), &c.uncore_max_mhz, mhz);
+                field(ui, tr("Tensão (firmware)"), &c.firmware_volts, volts);
                 field(ui, "TDP", &c.tdp_w, watts);
                 field(ui, tr("Limite PL1"), &c.power_limit_long_w, watts);
                 field(ui, tr("Limite PL2"), &c.power_limit_short_w, watts);

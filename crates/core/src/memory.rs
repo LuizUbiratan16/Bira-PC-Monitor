@@ -13,6 +13,10 @@ pub struct MemoryInfo {
     pub ecc: Metric<Text>,
     pub configured_mts: Metric<u32>,
     pub rated_mts: Metric<u32>,
+    /// Soma dos canais em uso.
+    pub bus_width_bits: Metric<u32>,
+    /// Máxima teórica, na velocidade configurada.
+    pub bandwidth_gbs: Metric<f64>,
     pub voltage: Metric<f64>,
     /// Timings JEDEC do módulo, não os que o controlador usa agora.
     pub spd_timings: Metric<String>,
@@ -72,6 +76,10 @@ pub fn build_info(usable_mib: Metric<u64>, spd: &SpdReport, smbios: Result<Smbio
         _ => Metric::na(&why),
     };
 
+    let configured = lowest(|m| m.configured_mts);
+    let width = table.and_then(SmbiosMemory::bus_width_bits);
+    let bandwidth = configured.zip(width).map(|(mts, bits)| f64::from(mts) * f64::from(bits) / 8000.0);
+
     MemoryInfo {
         kind,
         installed_mib: Metric::from_option(
@@ -88,7 +96,12 @@ pub fn build_info(usable_mib: Metric<u64>, spd: &SpdReport, smbios: Result<Smbio
         ),
         max_capacity_mib: Metric::from_option(table.and_then(|t| t.max_capacity_mib), &why),
         ecc: Metric::from_option(table.and_then(|t| t.ecc.clone()), &why),
-        configured_mts: Metric::from_option(lowest(|m| m.configured_mts), &why),
+        configured_mts: Metric::from_option(configured, &why),
+        bus_width_bits: Metric::from_option(width, &why),
+        bandwidth_gbs: match bandwidth {
+            Some(v) => Metric::noted(v, t!("máxima teórica: velocidade configurada × largura do barramento")),
+            None => Metric::na(&why),
+        },
         rated_mts,
         voltage: Metric::from_option(first.and_then(|m| m.configured_volts), &why),
         spd_timings: match dimm.and_then(|d| d.jedec.first().map(|j| (d, j))) {

@@ -6,12 +6,15 @@ use bira_pc_monitor_core::{
 };
 use eframe::egui::Ui;
 
-use crate::widgets::{cards, field_text, fields, header, muted, text, title};
+use super::{State, authorize_smbios};
+use crate::widgets::{cards, columns_for, field_text, fields, header, masonry, muted, text, title};
 
-pub fn show(ui: &mut Ui, s: &Snapshot) {
+pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut State) {
     let b = &s.info.board;
-    let join = |parts: [&Metric<String>; 2]| {
-        parts.into_iter().filter_map(|m| m.value.clone()).collect::<Vec<_>>().join(" ")
+    let join = |[maker, model]: [&Metric<String>; 2]| match (&maker.value, &model.value) {
+        // Alguns fabricantes, como a HP, já repetem o nome no modelo.
+        (Some(maker), Some(model)) if !model.starts_with(maker.as_str()) => format!("{maker} {model}"),
+        (maker, model) => model.as_ref().or(maker.as_ref()).cloned().unwrap_or_default(),
     };
     let name = [join([&b.system_vendor, &b.system_name]), join([&b.vendor, &b.model])]
         .into_iter()
@@ -19,8 +22,24 @@ pub fn show(ui: &mut Ui, s: &Snapshot) {
         .unwrap_or_else(|| tr("Placa-mãe").into());
     let board = b.model.value.as_ref().map(|m| t!("placa {0}", m).to_string()).unwrap_or_default();
     header(ui, &name, &board, |_| {});
-    cards(ui, "mainboard", 290.0, &[1.0; 3], |ui, i| match i {
-        0 => {
+    let network =
+        |d: &&BoardDevice| matches!(d.kind, DeviceKind::WiFi | DeviceKind::Bluetooth | DeviceKind::Ethernet);
+    let (network, others): (Vec<_>, Vec<_>) = b.devices.iter().partition(network);
+    // No Linux a tabela SMBIOS é restrita ao root: até a leitura autorizada, o cartão a pede.
+    let locked = cfg!(target_os = "linux") && s.info.memory.smbios.value.is_none();
+    let firmware = !b.slots.is_empty() || !b.ports.is_empty() || locked;
+    // Cartão sem conteúdo não aparece.
+    let extras: Vec<Card> = [
+        (!network.is_empty()).then_some(Card::Devices(tr("Rede e Bluetooth"), network)),
+        (!others.is_empty()).then_some(Card::Devices(tr("Áudio e controladores"), others)),
+        firmware.then_some(Card::Firmware),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let top = [Card::Board, Card::Bios, Card::System];
+    let mut content = |ui: &mut Ui, card: &Card| match card {
+        Card::Board => {
             title(ui, tr("Placa-mãe"), "");
             fields(ui, |ui| {
                 field_text(ui, tr("Fabricante"), &b.vendor);
@@ -30,7 +49,7 @@ pub fn show(ui: &mut Ui, s: &Snapshot) {
                 field_text(ui, "Host bridge", &b.host_bridge);
             });
         }
-        1 => {
+        Card::Bios => {
             title(ui, "BIOS / UEFI", "");
             fields(ui, |ui| {
                 field_text(ui, tr("Fabricante"), &b.bios_vendor);
@@ -40,7 +59,7 @@ pub fn show(ui: &mut Ui, s: &Snapshot) {
                 field_text(ui, tr("Firmware do EC"), &b.ec_release);
             });
         }
-        _ => {
+        Card::System => {
             title(ui, tr("Inicialização e sistema"), "");
             fields(ui, |ui| {
                 field_text(ui, tr("Modo de boot"), &b.boot_mode);
@@ -52,26 +71,15 @@ pub fn show(ui: &mut Ui, s: &Snapshot) {
                 text(ui, "Kernel", &s.info.kernel);
             });
         }
-    });
-
-    let network =
-        |d: &&BoardDevice| matches!(d.kind, DeviceKind::WiFi | DeviceKind::Bluetooth | DeviceKind::Ethernet);
-    let (network, others): (Vec<_>, Vec<_>) = b.devices.iter().partition(network);
-    let firmware = !b.slots.is_empty() || !b.ports.is_empty();
-    // Cartão sem conteúdo não aparece: o Linux só lê os slots como root.
-    let shown: Vec<Card> = [
-        (!network.is_empty()).then_some(Card::Devices(tr("Rede e Bluetooth"), network)),
-        (!others.is_empty()).then_some(Card::Devices(tr("Áudio e controladores"), others)),
-        firmware.then_some(Card::Firmware),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    cards(ui, "mainboard-devices", 290.0, &vec![1.0; shown.len()], |ui, i| match &shown[i] {
         Card::Devices(name, list) => {
             title(ui, name, "");
             muted(ui, tr("Passe o mouse no nome para ver o driver"));
             fields(ui, |ui| devices(ui, list));
+        }
+        Card::Firmware if locked => {
+            title(ui, tr("Slots e portas"), "");
+            muted(ui, tr("Os slots e as portas ficam na tabela SMBIOS, que o Linux restringe ao root."));
+            authorize_smbios(ui, state);
         }
         Card::Firmware => {
             title(ui, tr("Slots e portas"), "");
@@ -85,10 +93,21 @@ pub fn show(ui: &mut Ui, s: &Snapshot) {
                 }
             });
         }
-    });
+    };
+    if columns_for(ui, 290.0, 3) == 3 {
+        cards(ui, "mainboard", 290.0, &[1.0; 3], |ui, i| content(ui, &top[i]));
+        cards(ui, "mainboard-devices", 290.0, &vec![1.0; extras.len()], |ui, i| content(ui, &extras[i]));
+    } else {
+        // Em tela dividida os dois grupos dividem as mesmas colunas, para um preencher as sobras do outro.
+        let all: Vec<&Card> = top.iter().chain(&extras).collect();
+        masonry(ui, "mainboard-stacked", 290.0, all.len(), |ui, i| content(ui, all[i]));
+    }
 }
 
 enum Card<'a> {
+    Board,
+    Bios,
+    System,
     Devices(&'static str, Vec<&'a BoardDevice>),
     Firmware,
 }

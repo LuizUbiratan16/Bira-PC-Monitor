@@ -261,6 +261,7 @@ pub struct IntelProbe {
     library: Arc<Library>,
     device: Handle,
     integrated: bool,
+    execution_units: u32,
     /// Instante e energia acumulada da última leitura.
     energy: Option<(f64, f64)>,
 }
@@ -283,7 +284,12 @@ pub fn probes() -> Result<Vec<(String, IntelProbe)>> {
             unsafe { library.fill(c"ctlGetDeviceProperties", device, &mut p) }.ok()?;
             let [bus, slot, function] = p.location.map(u32::from);
             let integrated = p.flags & INTEGRATED != 0;
-            let probe = IntelProbe { library: library.clone(), device, integrated, energy: None };
+            let execution_units = [p.eus_per_subslice, p.subslices_per_slice, p.slices]
+                .into_iter()
+                .try_fold(1_u32, u32::checked_mul)
+                .unwrap_or(0);
+            let probe =
+                IntelProbe { library: library.clone(), device, integrated, execution_units, energy: None };
             Some((pci::address(bus, slot, function), probe))
         })
         .collect())
@@ -323,6 +329,9 @@ impl GpuProbe for IntelProbe {
 
     fn describe(&mut self, info: &mut GpuInfo) {
         info.integrated = Metric::ok(self.integrated);
+        if self.execution_units > 0 {
+            info.cores = Metric::ok(format!("{} EUs", self.execution_units));
+        }
         info.max_core_mhz =
             Metric::from_option(self.max_clock(), t!("o driver da GPU não informa este dado"));
         if !self.integrated {

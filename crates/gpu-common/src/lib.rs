@@ -1,5 +1,7 @@
 //! O que é igual para GPUs no Linux e no Windows: NVIDIA (NVML e `nvidia-smi`) e Vulkan.
 
+#[cfg(feature = "vulkan")]
+pub mod bench;
 pub mod nvidia;
 #[cfg(feature = "vulkan")]
 mod vulkan;
@@ -34,6 +36,12 @@ impl Vulkan {
                     info.name = v.name.clone();
                     info.vulkan = Metric::noted(v.api_version.clone(), v.driver.clone());
                     info.integrated = Metric::ok(v.integrated);
+                    info.ray_tracing = Metric::ok(v.ray_tracing);
+                    info.mesh_shaders = Metric::ok(v.mesh_shaders);
+                    if let Some(units) = v.amd_compute_units {
+                        // Toda CU da AMD, de GCN a RDNA, tem 64 processadores.
+                        info.cores = Metric::ok(format!("{units} CUs, {} shaders", units * 64));
+                    }
                     info.vram_total_mib = if v.integrated {
                         Metric::na(t!("GPU integrada: não tem VRAM própria, usa a RAM do sistema"))
                     } else {

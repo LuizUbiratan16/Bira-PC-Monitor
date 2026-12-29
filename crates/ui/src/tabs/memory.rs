@@ -1,14 +1,14 @@
 use bira_pc_monitor_core::{
-    Snapshot,
-    format::{mib, mts, percent, volts, whole_mib},
+    Metric, Snapshot,
+    format::{dram_mhz, gbs, mib, mts, percent, volts, whole_mib},
     i18n::tr,
     sensors::HISTORY_LEN,
-    smbios::{MemoryDevice, TABLE_PATH},
+    smbios::MemoryDevice,
     t,
 };
 use eframe::egui::{CornerRadius, FontId, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
-use super::State;
+use super::{State, authorize_smbios};
 use crate::{
     theme::{bold, palette},
     widgets::{
@@ -103,13 +103,34 @@ fn general(ui: &mut Ui, s: &Snapshot) {
     });
 }
 
+/// Clock da DRAM sobre o bus da CPU, em inteiros, como o CPU-Z mostra: `1:16`.
+fn ratio(s: &Snapshot) -> Metric<(u32, u32)> {
+    let (dram, bus) = (s.info.memory.configured_mts.clone(), s.info.cpu.bus_mhz.value);
+    match bus.filter(|b| *b > 0.0) {
+        Some(bus) => dram.map(|mts| simplest(f64::from(mts) / 2.0 / bus)),
+        None => Metric::na(t!("depende do bus, que esta CPU não informa")),
+    }
+}
+
+/// A fração `1:n`, `3:n`... mais próxima, com o erro de 1 % dos arredondamentos do firmware.
+fn simplest(ratio: f64) -> (u32, u32) {
+    let close =
+        |d: u32| (ratio * f64::from(d) - (ratio * f64::from(d)).round()).abs() < 0.01 * ratio * f64::from(d);
+    let d = [1, 2, 3, 4, 6].into_iter().find(|d| close(*d)).unwrap_or(1);
+    (d, (ratio * f64::from(d)).round() as u32)
+}
+
 fn speed(ui: &mut Ui, s: &Snapshot) {
     let m = &s.info.memory;
     title(ui, tr("Velocidade e timings"), "");
     fields(ui, |ui| {
         field(ui, tr("Configurada"), &m.configured_mts, mts);
+        field(ui, tr("Clock da DRAM"), &m.configured_mts, dram_mhz);
+        field(ui, "FSB:DRAM", &ratio(s), |(a, b)| format!("{a}:{b}"));
         field(ui, tr("Nominal"), &m.rated_mts, mts);
         field(ui, tr("Canais"), &m.channels, usize::to_string);
+        field(ui, tr("Barramento"), &m.bus_width_bits, |v| format!("{v} bits"));
+        field(ui, tr("Banda máxima"), &m.bandwidth_gbs, gbs);
         field(ui, tr("Tensão"), &m.voltage, volts);
         field_text(ui, tr("Timings JEDEC"), &m.spd_timings);
     });
@@ -171,22 +192,17 @@ fn details(ui: &mut Ui, s: &Snapshot, state: &mut State) {
         ui,
         tr("Slots, canais e a velocidade configurada ficam na tabela SMBIOS, que o Linux restringe ao root."),
     );
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .add_enabled(!state.smbios_pending(), eframe::egui::Button::new(tr("Autorizar leitura única")))
-            .on_hover_text(
-                t!("O sistema pedirá a sua senha para executar: {0}", format!("cat {TABLE_PATH}"))
-                    .to_string(),
-            )
-            .clicked()
-        {
-            state.request_smbios(ui.ctx());
-        }
-        if state.smbios_pending() {
-            ui.spinner();
-        }
-        if let Some(e) = &state.smbios_error {
-            ui.colored_label(ui.visuals().error_fg_color, e.to_string());
-        }
-    });
+    authorize_smbios(ui, state);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::simplest;
+
+    #[test]
+    fn dram_ratios() {
+        assert_eq!(simplest(1600.0 / 100.0), (1, 16));
+        assert_eq!(simplest(1333.0 / 100.0), (3, 40));
+        assert_eq!(simplest(800.0 / 133.0), (1, 6));
+    }
 }

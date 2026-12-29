@@ -1,0 +1,18 @@
+Bira PC Monitor - versão de teste para Linux (X11 ou Wayland)
+
+COMO USAR
+  1. Extraia:   tar -xzf bira-pc-monitor-*-linux-*.tar.gz
+  2. Entre na pasta criada.
+  3. Sem instalar:  ./bira-pc-monitor
+     Instalando no menu (sem root):  ./instalar.sh
+     Removendo:  ./instalar.sh --remover
+
+Precisa de OpenGL (mesa ou o driver da placa) e, em distribuições muito enxutas, das
+bibliotecas libxkbcommon e libwayland-client ou libX11. Qualquer desktop comum já tem.
+
+O que não puder ser lido aparece como N/A; passe o mouse para ver o motivo.
+
+COMO AJUDAR NO TESTE
+  Abra a aba Relatório, exporte em JSON ou PDF e envie o arquivo junto com o que você
+  achou de errado. O relatório descreve o hardware e não inclui números de série nem
+  endereços de rede.

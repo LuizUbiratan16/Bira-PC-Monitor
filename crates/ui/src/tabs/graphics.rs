@@ -1,8 +1,9 @@
 use bira_pc_monitor_core::{
     Snapshot,
-    format::{celsius, mhz, mib, percent, rpm, watts},
+    format::{celsius, gbs, mhz, mib, percent, rpm, watts},
     gpu::{GpuInfo, GpuLive},
     i18n::tr,
+    report::yes_no,
     sensors::HISTORY_LEN,
     t,
 };
@@ -58,7 +59,7 @@ fn kind(integrated: bool) -> &'static str {
 }
 
 /// "Dedicada" e "Integrada" se isso bastar para diferenciar as placas; senão, o número de cada uma.
-fn labels(gpus: &[GpuInfo]) -> Vec<(usize, String)> {
+pub fn labels(gpus: &[GpuInfo]) -> Vec<(usize, String)> {
     let pair = match gpus {
         [a, b] => a.integrated.value.zip(b.integrated.value).filter(|(a, b)| a != b),
         _ => None,
@@ -173,6 +174,11 @@ fn details(ui: &mut Ui, g: &GpuInfo, live: &GpuLive) {
             fields(ui, |ui| {
                 text(ui, tr("Fabricante"), &g.vendor);
                 field(ui, tr("Tipo"), &g.integrated, |v| kind(*v).into());
+                field_text(ui, tr("Codinome"), &g.codename);
+                field_text(ui, tr("Arquitetura"), &g.architecture);
+                field_text(ui, tr("Litografia"), &g.lithography);
+                field_text(ui, tr("Unidades"), &g.cores);
+                field_text(ui, tr("Marca da placa"), &g.board_maker);
                 text(ui, "PCI Bus ID", &g.pci_address);
                 text(ui, "Device ID", &g.pci_id);
                 field_text(ui, "Subsystem", &g.subsystem_id);
@@ -180,6 +186,9 @@ fn details(ui: &mut Ui, g: &GpuInfo, live: &GpuLive) {
                 field_text(ui, "VBIOS", &g.vbios);
                 field_text(ui, tr("Driver"), &g.driver);
                 field_text(ui, tr("Versão do driver"), &g.driver_version);
+                if cfg!(windows) {
+                    field_text(ui, tr("Data do driver"), &g.driver_date);
+                }
                 if cfg!(target_os = "linux") {
                     field_text(ui, tr("Dispositivo DRM"), &g.drm_card);
                 }
@@ -190,12 +199,16 @@ fn details(ui: &mut Ui, g: &GpuInfo, live: &GpuLive) {
             title(ui, tr("Clocks e memória"), "");
             fields(ui, |ui| {
                 field(ui, tr("Clock da memória"), &live.memory_mhz, mhz);
+                field_text(ui, tr("Tipo de memória"), &g.memory_type);
+                field(ui, tr("Barramento"), &g.bus_width_bits, |v| format!("{v} bits"));
+                field(ui, tr("Banda máxima"), &g.bandwidth_gbs, gbs);
                 field(ui, tr("Uso da memória"), &live.memory_load_percent, percent);
                 field(ui, tr("VRAM total"), &g.vram_total_mib, mib);
                 field(ui, tr("VRAM em uso"), &live.vram_used_mib, mib);
                 field(ui, tr("RAM usada"), &live.shared_used_mib, mib);
                 field_text(ui, tr("Link PCIe máx."), &g.link_max);
                 field_text(ui, tr("Link PCIe atual"), &live.link_current);
+                field(ui, "Resizable BAR", &g.resizable_bar, yes_no);
                 let bars: Vec<_> = g
                     .bars
                     .iter()
@@ -205,14 +218,17 @@ fn details(ui: &mut Ui, g: &GpuInfo, live: &GpuLive) {
             });
         }
         _ => {
-            title(ui, tr("Temperatura e energia"), "");
+            title(ui, tr("Energia e recursos"), "");
             fields(ui, |ui| {
                 field(ui, tr("Hotspot"), &live.hotspot_c, celsius);
                 field(ui, tr("Memória"), &live.memory_temperature_c, celsius);
                 field(ui, tr("Ventoinha"), &live.fan_rpm, rpm);
                 field(ui, tr("Ventoinha (%)"), &live.fan_percent, |v| format!("{v:.0} %"));
                 field(ui, tr("Limite"), &g.power_limit_w, watts);
+                field_text(ui, tr("Limitador"), &live.throttle);
                 field_text(ui, "Vulkan", &g.vulkan);
+                field(ui, "Ray tracing", &g.ray_tracing, yes_no);
+                field(ui, "Mesh shaders", &g.mesh_shaders, yes_no);
                 field_text(ui, "CUDA", &g.cuda);
                 field_text(ui, "ROCm", &g.rocm);
                 field_text(ui, "OpenCL", &g.opencl);

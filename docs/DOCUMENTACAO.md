@@ -18,10 +18,11 @@ Este documento descreve o que foi construído, como cada parte funciona, de onde
 - [14. Testes e validação](#14-testes-e-validação)
 - [15. Problemas encontrados e soluções](#15-problemas-encontrados-e-soluções)
 - [16. Como estender](#16-como-estender)
+- [17. Distribuição](#17-distribuição)
 
 ## 1. O que foi feito
 
-O programa reúne, em uma janela nativa para Linux e Windows, as funções do CPU-Z e do GPU-Z. O nome original era CoreZ (`corez`), que ainda aparece nos primeiros commits. Foi desenvolvido em quatro etapas:
+O programa reúne, em uma janela nativa para Linux e Windows, as funções do CPU-Z e do GPU-Z. O nome original era CoreZ (`corez`), que ainda aparece nos primeiros commits. Foi desenvolvido nestas etapas:
 
 | Etapa | Conteúdo |
 |---|---|
@@ -29,6 +30,9 @@ O programa reúne, em uma janela nativa para Linux e Windows, as funções do CP
 | 2. Relatório (`c59e0ac`) | Aba própria para o relatório e exportação em PDF. O JSON foi mantido; Markdown e TXT saíram |
 | 3. Temas, idiomas e documentação (`e97acd4`) | Temas claro, escuro e do sistema; português, inglês, francês e alemão; configurações salvas; abas com nomes traduzidos |
 | 4. Novo nome | De CoreZ para Bira PC Monitor, no programa, nos crates, nos arquivos gerados e na documentação |
+| 5. Multiplataforma | HAL, backends separados por sistema, Windows, nova interface e placa-mãe detalhada |
+| 6. Mais dados e benchmark de GPU | Chip e recursos da GPU, encaixe e clocks da CPU e da memória, benchmark em Vulkan e nova escala da nota de CPU |
+| 7. Distribuição | MSI, pacote para Linux, `instalar.sh` e o workflow de pacotes |
 
 As nove abas são CPU, Caches, Placa-mãe, Memória, SPD, Gráficos, Sensores, Benchmark e Relatório. O README traz o conteúdo de cada uma.
 
@@ -48,7 +52,7 @@ O projeto é um workspace Cargo. As dependências apontam só para baixo, e `bir
 |---|---|
 | `crates/core` (`bira-core`) | Modelos, decodificadores, monitor, benchmark, relatório e traduções |
 | `crates/hardware-hal` | Contratos entre o core e cada sistema, e os ids dos sensores |
-| `crates/gpu-common` | NVML, `nvidia-smi` e Vulkan |
+| `crates/gpu-common` | NVML, `nvidia-smi`, Vulkan e o benchmark de GPU |
 | `crates/platform-linux` | Coleta no Linux |
 | `crates/platform-windows` | Coleta no Windows |
 | `crates/runtime` (`bira-pc-monitor-core`) | Fachada que escolhe a plataforma |
@@ -120,6 +124,9 @@ Um ciclo espera cada coletor por até 3 s. Quem não responder fica como N/A, co
 | Uso | Diferença entre duas leituras de `/proc/stat` |
 | Caches | `/sys/devices/system/cpu/cpu*/cache`, agrupando instâncias iguais. `groups` guarda quais threads dividem cada uma |
 | Tipo do core (P, E ou LP-E) | Linux: `/sys/devices/cpu_atom/cpus` e `cpu_lowpower/cpus`, ou `cpu_capacity` em ARM64. Windows: `EfficiencyClass`. Um core eficiente sem L3 conta como LP-E. Se todos forem iguais, fica vazio |
+| Encaixe e tensão declarada pelo firmware | SMBIOS, tipo 4. A tensão é um valor fixo, não uma medição |
+| Faixa de multiplicador | Clocks mínimo e máximo divididos pelo bus nominal |
+| Uncore | `/sys/devices/system/cpu/intel_uncore_frequency`, quando o módulo do kernel existe. No Windows, N/A |
 
 ### Placa-mãe
 
@@ -129,12 +136,12 @@ Os dispositivos da placa vêm destas fontes:
 
 | Dado | Windows | Linux |
 |---|---|---|
-| Wi-Fi, Ethernet, USB, armazenamento, NPU | Gerenciador de configuração e registro do driver | Classe PCI e `pci.ids` |
+| Wi-Fi, Ethernet, USB, armazenamento, NPU | Gerenciador de configuração e registro do driver | Classe PCI e `pci.ids`; adaptadores de rede USB por `/sys/class/net` |
 | Padrão do Wi-Fi | `WlanGetInterfaceCapability` | Não lido |
-| Bluetooth e versão | Rádio USB e o código LMP que o driver registra | Não lido |
-| Codec de áudio | Barramentos `HDAUDIO` e `INTELAUDIO` | Só o controlador PCI |
+| Bluetooth e versão | Rádio USB e o código LMP que o driver registra | Rádio USB por `/sys/class/bluetooth`, sem a versão |
+| Codec de áudio | Barramentos `HDAUDIO` e `INTELAUDIO` | `/proc/asound/card*/codec#*` |
 | TPM | SMBIOS tipo 43 ou o driver | `/sys/class/tpm` |
-| Slots e portas externas | SMBIOS tipos 9 e 8 | Não lidos, porque a tabela é restrita ao root |
+| Slots e portas externas | SMBIOS tipos 9 e 8 | SMBIOS, depois da leitura autorizada |
 
 Slots e portas são os que o fabricante descreveu no firmware, e alguns descrevem mal. Bluetooth fora do USB, como em notebooks ARM, não é listado. Endereços MAC e nomes de redes não são lidos.
 
@@ -146,6 +153,8 @@ Slots e portas são os que o fabricante descreveu no firmware, e alguns descreve
 | Slots, canais, velocidade configurada, tensão, ECC | Tabela SMBIOS (`/sys/firmware/dmi/tables/DMI`), só para root |
 | Tipo e velocidade nominal | SMBIOS; sem ele, SPD |
 | Timings | Perfil JEDEC do SPD, não os timings ativos |
+| Clock da DRAM e FSB:DRAM | Velocidade configurada dividida por 2, e a razão dela com o bus |
+| Largura do barramento e banda máxima | Largura dos módulos por canal no SMBIOS; a banda é a máxima teórica, não uma medição |
 
 O botão **Autorizar leitura única** executa `pkexec /usr/bin/cat` nessa tabela. A senha é pedida pelo sistema, o programa recebe apenas o conteúdo e continua sem privilégios.
 
@@ -162,7 +171,12 @@ Toda GPU no barramento PCI (classe `0x03`) é listada. No Linux, o backend depen
 
 - **Uso na Intel (Linux):** soma o tempo ocupado dos processos do seu usuário e mostra a engine mais ocupada. Processos de outros usuários exigem root.
 - **Clock de 0 MHz na Intel (Linux):** é real; significa que o núcleo estava desligado por ociosidade (RC6).
-- **Vulkan:** fornece o nome comercial, a versão da API e, em placas dedicadas, a VRAM.
+- **Vulkan:** fornece o nome comercial, a versão da API, o suporte a ray tracing e mesh shaders, as Compute Units da AMD e, em placas dedicadas, a VRAM.
+- **Chip, arquitetura e litografia:** tabela interna (`gpu_names.rs`). A Intel é reconhecida pelo device ID; AMD e NVIDIA, pelo nome no `pci.ids`, que não existe no Windows.
+- **Unidades de execução:** na Intel, perguntadas ao `i915` pelo nó de renderização, sem root (no Windows, pela IGCL); na NVIDIA, pela NVML.
+- **Limitador:** `throttle_reason_*` do `i915` e motivos da NVML.
+- **Resizable BAR:** deduzido ao comparar a maior janela PCI com a VRAM, só em placas dedicadas.
+- **Memória da GPU integrada:** tipo, largura e banda são os da RAM do sistema.
 - **CUDA, ROCm e OpenCL:** detectados pelas bibliotecas e arquivos instalados.
 - **GPU suspensa:** não é lida, porque a leitura a acordaria.
 
@@ -198,7 +212,9 @@ Se a soma dos módulos lidos for menor que a memória utilizável, a aba avisa. 
 
 Cada unidade de trabalho combina operações com inteiros, crivo de primos, Mandelbrot e produto de matrizes. O resultado é conferido contra uma soma de verificação fixa; uma divergência indica CPU instável.
 
-O teste faz um aquecimento curto, 5 s em uma thread e 5 s em todas. 1000 pontos equivalem a um núcleo do Core i3-1115G4 a 4,1 GHz. Os pontos não são comparáveis com os do CPU-Z, nem com binários compilados sem `--release`.
+O teste faz um aquecimento curto, 5 s em uma thread e 5 s em todas. 1000 pontos equivalem a um núcleo de um Pentium 4 de 3,0 GHz. A escala é uma estimativa: parte do Core i3-1115G4, que foi medido, e da razão entre os dois no Single Thread do PassMark (2532 ÷ 528). Os pontos não são comparáveis com os do CPU-Z, nem com binários compilados sem `--release`.
+
+O benchmark de GPU usa compute shaders em Vulkan, compilados para SPIR-V e guardados em `gpu-common/src/shaders`. São três fases de 3 s: contas com float de 32 bits (GFLOPS), contas com inteiros de 32 bits (GIOPS) e cópia de memória (GB/s). O trabalho vai em lotes de cerca de 25 ms para não travar a tela. A pontuação é a média geométrica das três em relação à GPU integrada do Core i3-1115G4, que vale 1000. As saídas dos cálculos são conferidas.
 
 ## 9. Relatório
 
@@ -254,7 +270,7 @@ O tema e o idioma ficam em `~/.config/bira-pc-monitor/config.json`, ou em `$XDG_
 
 ## 14. Testes e validação
 
-São 70 testes automáticos. O de referência (`platform-linux/tests/golden.rs`) compara o JSON de uma máquina montada em fixtures; para aceitar uma mudança intencional, rode com `UPDATE_GOLDEN=1`.
+São mais de 100 testes automáticos. O do benchmark de GPU roda em cada driver Vulkan instalado; o CI usa o lavapipe, um Vulkan por software. O de referência (`platform-linux/tests/golden.rs`) compara o JSON de uma máquina montada em fixtures; para aceitar uma mudança intencional, rode com `UPDATE_GOLDEN=1`.
 
 ```bash
 cargo test --workspace
@@ -273,6 +289,7 @@ cargo test --workspace
 
 **Não conferido:**
 
+- No Windows, os dados de CPU, memória e GPU acrescentados na etapa 6 e o benchmark de GPU.
 - No Windows, GPUs AMD, NVIDIA e Intel dedicadas. A leitura foi conferida com a GPU integrada de um Core Ultra 7 165U: em repouso, uso e memória batem com os contadores de desempenho do Windows, e com carga o clock chegou a 2000 MHz e a potência a 8,6 W.
 - No Linux, GPUs AMD e NVIDIA, driver Intel `xe`, DDR3 e DDR5 em hardware real.
 - Os outros botões da interface com cliques, inclusive a leitura do SMBIOS com senha e a exportação pela janela. A exportação em si foi testada pela linha de comando.
@@ -303,3 +320,18 @@ cargo test --workspace
 **Novo idioma:** acrescente a variante em `Language`, uma coluna no catálogo, o texto em `help.rs` e o formato de data em `report.rs`. O PDF só cobre alfabetos latinos ocidentais; outros exigiriam embutir uma fonte.
 
 **Novo codinome de CPU:** acrescente family e model em `cpu_names.rs`.
+
+## 17. Distribuição
+
+| Pacote | Gerado por | Conteúdo |
+|---|---|---|
+| `.msi` (Windows x64) | `packaging/windows/build-msi.ps1`, com o WiX 5 | Instala em `Arquivos de Programas\Bira PC Monitor` e cria o atalho no menu Iniciar |
+| `.zip` portátil (Windows x64) | O mesmo script | Executável e `LEIA-ME.txt` |
+| `.tar.gz` (Linux x86_64) | `packaging/linux/empacotar.sh` | Executável, `instalar.sh`, atalho e `LEIA-ME.txt` |
+
+- O executável do Windows leva o runtime do C dentro dele (`crt-static`), então não pede o Visual C++ Redistributable.
+- O WiX fica na versão 5.0.2: as seguintes cobram uma [taxa de manutenção](https://docs.firegiant.com/wix/) de quem fatura com elas.
+- O `UpgradeCode` em `bira-pc-monitor.wxs` não pode mudar, porque é por ele que uma versão nova substitui a anterior. A versão vem do `Cargo.toml`.
+- O workflow `.github/workflows/release.yml` compila o Linux no Ubuntu 22.04 (glibc 2.35), testa a instalação e a remoção dos dois pacotes e guarda os arquivos na execução. Uma tag `v*` cria um rascunho de release.
+- Nada é assinado digitalmente, então o Windows mostra o aviso do SmartScreen. Não há pacote para Windows ARM64 nem para Linux ARM64.
+

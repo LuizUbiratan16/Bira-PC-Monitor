@@ -221,7 +221,10 @@ mod tests {
                 let path = entry.path();
                 if path.is_dir() {
                     visit(&path, used);
-                } else if !path.ends_with("i18n.rs") && !path.ends_with("catalog.rs") {
+                } else if path.extension().is_some_and(|e| e == "rs")
+                    && !path.ends_with("i18n.rs")
+                    && !path.ends_with("catalog.rs")
+                {
                     let code = fs::read_to_string(&path).unwrap();
                     for marker in ["t!(", "tr("] {
                         for (at, _) in code.match_indices(marker) {

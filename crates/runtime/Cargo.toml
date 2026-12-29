@@ -9,10 +9,11 @@ license.workspace = true
 [features]
 default = ["nvidia", "vulkan"]
 nvidia = ["bira-platform-linux/nvidia", "bira-platform-windows/nvidia"]
-vulkan = ["bira-platform-linux/vulkan", "bira-platform-windows/vulkan"]
+vulkan = ["bira-gpu-common/vulkan", "bira-platform-linux/vulkan", "bira-platform-windows/vulkan"]
 
 [dependencies]
 bira-core.workspace = true
+bira-gpu-common.workspace = true
 bira-hardware-hal.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -300,6 +300,9 @@ impl Engine {
     fn load_smbios(&mut self, table: &[u8]) {
         let mut info = (*self.info).clone();
         info.memory = memory::build_info(info.memory.usable_mib.clone(), &info.spd, smbios::parse(table));
+        info.board.add_smbios(table);
+        info.cpu.add_smbios(Ok(table));
+        info.gpus.iter_mut().for_each(|g| g.complete(&info.memory));
         self.info = Arc::new(info);
     }
 

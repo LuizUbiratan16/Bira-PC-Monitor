@@ -10,10 +10,11 @@ use serde::Serialize;
 
 use crate::{
     CollectError, Metric, Result, Snapshot,
-    bench::BenchResult,
+    bench::{BenchResult, PENTIUM4_SCORE},
     cpu::cache_summary,
-    format::{celsius, mhz, mib, mts, multiplier, percent, rpm, volts, watts, whole_mib},
+    format::{celsius, dram_mhz, gbs, mhz, mib, mts, multiplier, percent, rpm, volts, watts, whole_mib},
     gpu::{GpuInfo, GpuLive},
+    gpu_bench::GpuBenchResult,
     i18n::{Language, language, number, tr},
 };
 
@@ -28,12 +29,21 @@ struct Json<'a> {
     generator: &'static str,
     #[serde(flatten)]
     snapshot: &'a Snapshot,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    bench: Option<&'a BenchResult>,
+    #[serde(flatten)]
+    benches: &'a Benches,
 }
 
-pub fn to_json(snapshot: &Snapshot, bench: Option<&BenchResult>) -> Result<String> {
-    serde_json::to_string_pretty(&Json { generator: GENERATOR, snapshot, bench })
+/// Os benchmarks que já rodaram.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Benches {
+    #[serde(rename = "bench", skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<BenchResult>,
+    #[serde(rename = "gpu_bench", skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<GpuBenchResult>,
+}
+
+pub fn to_json(snapshot: &Snapshot, benches: &Benches) -> Result<String> {
+    serde_json::to_string_pretty(&Json { generator: GENERATOR, snapshot, benches })
         .map_err(|e| CollectError::parse("JSON", e.to_string()))
 }
 
@@ -107,7 +117,7 @@ impl Section {
 }
 
 impl Document {
-    pub fn new(s: &Snapshot, bench: Option<&BenchResult>) -> Self {
+    pub fn new(s: &Snapshot, benches: &Benches) -> Self {
         let i = &s.info;
         let date_format = match language() {
             Language::Portuguese => "%d/%m/%Y às %H:%M:%S",
@@ -120,7 +130,8 @@ impl Document {
         let mut sections = vec![cpu(s), caches(s), board(s), memory(s), spd(s)];
         sections.extend(i.gpus.iter().zip(&s.gpus).enumerate().map(|(n, (g, live))| gpu(n, g, live)));
         sections.push(sensors(s));
-        sections.extend(bench.map(benchmark));
+        sections.extend(benches.cpu.as_ref().map(benchmark));
+        sections.extend(benches.gpu.as_ref().map(gpu_benchmark));
         if !s.errors.is_empty() {
             let mut section = Section::new(tr("Falhas de coleta"));
             section.notes = s.errors.iter().map(ToString::to_string).collect();
@@ -146,15 +157,19 @@ fn cpu(s: &Snapshot) -> Section {
     d.metric(tr("Model"), &c.model, u32::to_string);
     d.metric("Stepping", &c.stepping, u32::to_string);
     d.metric_text("Microcode", &c.microcode);
+    d.metric_text(tr("Encaixe"), &c.package);
     d.metric("TDP", &c.tdp_w, watts);
     d.metric(tr("Limite PL1"), &c.power_limit_long_w, watts);
     d.metric(tr("Limite PL2"), &c.power_limit_short_w, watts);
     d.metric(tr("Uso"), &s.cpu.load_percent, percent);
     d.metric(tr("Core mais rápido"), &s.cpu.fastest_mhz, mhz);
     d.metric(tr("Multiplicador"), &s.cpu.multiplier, multiplier);
+    d.metric(tr("Faixa de multiplicador"), &c.multiplier_range(), multiplier_range);
     d.metric("Bus", &c.bus_mhz, mhz);
     d.metric(tr("Clock base"), &c.base_mhz, mhz);
     d.metric(tr("Clock máximo"), &c.max_mhz, mhz);
+    d.metric(tr("Uncore máximo"), &c.uncore_max_mhz, mhz);
+    d.metric(tr("Tensão (firmware)"), &c.firmware_volts, volts);
     d.metric_text(tr("Governor"), &s.cpu.governor);
     d.metric_text(tr("Nível x86-64"), &c.x86_level);
     d.text(tr("Instruções"), c.instructions.join(", "));
@@ -233,6 +248,9 @@ fn memory(s: &Snapshot) -> Section {
     d.metric_text(tr("Slots"), &m.slots);
     d.metric(tr("Configurada"), &m.configured_mts, mts);
     d.metric(tr("Nominal"), &m.rated_mts, mts);
+    d.metric(tr("Clock da DRAM"), &m.configured_mts, dram_mhz);
+    d.metric(tr("Barramento"), &m.bus_width_bits, |v| format!("{v} bits"));
+    d.metric(tr("Banda máxima"), &m.bandwidth_gbs, gbs);
     d.metric(tr("Tensão"), &m.voltage, volts);
     d.metric_text("ECC", &m.ecc);
     d.metric_text(tr("Timings JEDEC"), &m.spd_timings);
@@ -298,15 +316,30 @@ fn gpu(n: usize, g: &GpuInfo, live: &GpuLive) -> Section {
     d.text(tr("Nome"), &g.name);
     d.text(tr("Fabricante"), &g.vendor);
     d.metric(tr("Tipo"), &g.integrated, |v| if *v { tr("Integrada") } else { tr("Dedicada") }.into());
+    d.metric_text(tr("Codinome"), &g.codename);
+    d.metric_text(tr("Arquitetura"), &g.architecture);
+    d.metric_text(tr("Litografia"), &g.lithography);
+    d.metric_text(tr("Unidades"), &g.cores);
+    d.metric_text(tr("Marca da placa"), &g.board_maker);
     d.text("PCI Bus ID", &g.pci_address);
     d.text("Device ID", &g.pci_id);
     d.metric_text(tr("Driver"), &g.driver);
+    d.metric_text(tr("Versão do driver"), &g.driver_version);
+    if cfg!(windows) {
+        d.metric_text(tr("Data do driver"), &g.driver_date);
+    }
     d.metric_text("VBIOS", &g.vbios);
     d.metric_text("Vulkan", &g.vulkan);
+    d.metric("Ray tracing", &g.ray_tracing, yes_no);
+    d.metric("Mesh shaders", &g.mesh_shaders, yes_no);
     d.metric_text("CUDA", &g.cuda);
     d.metric_text("ROCm", &g.rocm);
     d.metric_text("OpenCL", &g.opencl);
     d.metric_text(tr("Link PCIe"), &live.link_current);
+    d.metric("Resizable BAR", &g.resizable_bar, yes_no);
+    d.metric_text(tr("Tipo de memória"), &g.memory_type);
+    d.metric(tr("Barramento"), &g.bus_width_bits, |v| format!("{v} bits"));
+    d.metric(tr("Banda máxima"), &g.bandwidth_gbs, gbs);
     d.metric(tr("Uso"), &live.load_percent, percent);
     d.metric(tr("VRAM total"), &g.vram_total_mib, mib);
     d.metric(tr("VRAM em uso"), &live.vram_used_mib, mib);
@@ -318,6 +351,7 @@ fn gpu(n: usize, g: &GpuInfo, live: &GpuLive) -> Section {
     d.metric(tr("Hotspot"), &live.hotspot_c, celsius);
     d.metric(tr("Ventoinha"), &live.fan_rpm, rpm);
     d.metric(tr("Potência"), &live.power_w, watts);
+    d.metric_text(tr("Limitador"), &live.throttle);
     d
 }
 
@@ -361,11 +395,35 @@ fn benchmark(r: &BenchResult) -> Section {
     d.text("Threads", r.threads);
     d.text("Single-thread", format!("{:.0}", r.single_score));
     d.text("Multi-thread", format!("{:.0}", r.multi_score));
+    d.text(
+        tr("Em relação ao Pentium 4 (estimativa)"),
+        format!("{}×", number(r.single_score / PENTIUM4_SCORE, 2)),
+    );
     d.text(tr("Ganho"), format!("{}×", number(r.scaling, 2)));
     if !r.optimized {
         d.notes.push(tr("Binário sem otimizações: compile com --release para um score comparável.").into());
     }
     d
+}
+
+fn gpu_benchmark(r: &GpuBenchResult) -> Section {
+    let mut d = Section::new(tr("Benchmark de GPU"));
+    d.text(tr("Versão"), r.version);
+    d.text("GPU", &r.gpu);
+    d.text(tr("Driver"), &r.driver);
+    d.text(tr("Pontuação"), format!("{:.0}", r.score));
+    d.text(tr("Ponto flutuante"), format!("{} GFLOPS", number(r.rates.gflops, 0)));
+    d.text(tr("Inteiros"), format!("{} GIOPS", number(r.rates.giops, 0)));
+    d.text(tr("Cópia de memória"), gbs(&r.rates.copy_gbs));
+    d
+}
+
+pub fn yes_no(value: &bool) -> String {
+    if *value { tr("Sim") } else { tr("Não") }.to_owned()
+}
+
+pub fn multiplier_range((min, max): &(f64, f64)) -> String {
+    format!("x{} - x{}", number(*min, 0), number(*max, 0))
 }
 
 #[cfg(test)]

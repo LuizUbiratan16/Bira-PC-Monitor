@@ -5,11 +5,12 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 
 use crate::{
-    Metric,
+    Metric, Result,
     i18n::{Text, number},
+    smbios::{self, ProcessorSocket},
 };
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct CpuInfo {
     pub name: String,
     pub vendor: String,
@@ -20,6 +21,8 @@ pub struct CpuInfo {
     pub model: Metric<u32>,
     pub stepping: Metric<u32>,
     pub microcode: Metric<String>,
+    /// Encaixe do processador, como `LGA1700`.
+    pub package: Metric<String>,
     pub sockets: usize,
     pub cores: usize,
     pub threads: usize,
@@ -30,6 +33,11 @@ pub struct CpuInfo {
     pub min_mhz: Metric<f64>,
     pub max_mhz: Metric<f64>,
     pub bus_mhz: Metric<f64>,
+    /// Faixa de clock do anel e da L3, o `NB Frequency` do CPU-Z.
+    pub uncore_min_mhz: Metric<f64>,
+    pub uncore_max_mhz: Metric<f64>,
+    /// Tensão que o firmware declara. Não é a do instante.
+    pub firmware_volts: Metric<f64>,
     pub scaling_driver: Metric<String>,
     pub x86_level: Metric<String>,
     pub instructions: Vec<String>,
@@ -53,6 +61,38 @@ pub enum CoreKind {
     Efficiency,
     /// Core eficiente fora do alcance da L3, como os LP-E da Intel.
     LowPower,
+}
+
+impl CpuInfo {
+    /// Preenche o que só a tabela SMBIOS tem, com o motivo se ela não pôde ser lida.
+    pub fn add_smbios(&mut self, table: Result<&[u8]>) {
+        match table.and_then(smbios::processor_socket) {
+            Ok(ProcessorSocket { package, volts }) => {
+                let empty = t!("o firmware não preencheu este campo no SMBIOS");
+                self.package = Metric::from_option(package, &empty);
+                self.firmware_volts = match volts {
+                    Some(v) => {
+                        Metric::noted(v, t!("valor fixo que o firmware declara no SMBIOS, não uma medição"))
+                    }
+                    None => Metric::na(empty),
+                };
+            }
+            Err(e) => {
+                let why = t!("vem da tabela SMBIOS: {0}", e);
+                (self.package, self.firmware_volts) = (Metric::na(&why), Metric::na(why));
+            }
+        }
+    }
+
+    /// Multiplicadores mínimo e máximo, a partir dos clocks e do bus.
+    pub fn multiplier_range(&self) -> Metric<(f64, f64)> {
+        match (self.min_mhz.value, self.max_mhz.value, self.bus_mhz.value) {
+            (Some(min), Some(max), Some(bus)) if bus > 0.0 => {
+                Metric::noted((min / bus, max / bus), t!("clocks mínimo e máximo ÷ bus nominal"))
+            }
+            _ => Metric::na(t!("depende dos clocks mínimo e máximo e do bus")),
+        }
+    }
 }
 
 /// Classifica os cores a partir das CPUs que o sistema aponta como eficientes.

@@ -86,14 +86,18 @@ pub struct Backend {
 
 impl Source for Backend {
     fn open(mut self) -> Result<(StaticInfo, Vec<Box<dyn Collector>>)> {
-        let cpu = self.cpu.info()?;
+        let mut cpu = self.cpu.info()?;
         // Sem a lista PCI o restante continua valendo.
         let devices = self.pci.devices().unwrap_or_default();
         let spd = self.memory.spd();
-        let table = self.firmware.smbios_table().and_then(|t| smbios::parse(&t));
-        let memory = memory::build_info(self.memory.usable_mib(), &spd, table);
+        let table = self.firmware.smbios_table();
+        cpu.add_smbios(table.as_deref().map_err(Clone::clone));
+        let memory =
+            memory::build_info(self.memory.usable_mib(), &spd, table.and_then(|t| smbios::parse(&t)));
         let board = self.firmware.board(&devices);
-        let (gpus, probes): (Vec<_>, Vec<_>) = self.gpu.discover(&devices).into_iter().unzip();
+        let (mut gpus, probes): (Vec<GpuInfo>, Vec<_>) = self.gpu.discover(&devices).into_iter().unzip();
+
+        gpus.iter_mut().for_each(|g| g.complete(&memory));
 
         let mut collectors: Vec<Box<dyn Collector>> = vec![
             Box::new(collectors::Cpu(self.cpu)),

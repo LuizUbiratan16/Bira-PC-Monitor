@@ -173,6 +173,7 @@ name = "bira-pc-monitor-core"
 version = "0.1.0"
 dependencies = [
  "bira-core",
+ "bira-gpu-common",
  "bira-hardware-hal",
  "bira-platform-linux",
  "bira-platform-windows",

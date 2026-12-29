@@ -2,20 +2,20 @@
 
 Inspeção e telemetria de hardware para Linux (X11 e Wayland) e Windows, reunindo as funções do CPU-Z e do GPU-Z em uma interface só. Lê direto do sistema e dos drivers, roda sem root nem administrador e não simula dados: o que não puder ser lido aparece como **N/A**, com o motivo no tooltip.
 
-A [documentação detalhada](docs/DOCUMENTACAO.md) explica o que foi feito, como cada parte funciona e o que foi testado.
+**Para testar o programa, comece por [Instalar e executar](#instalar-e-executar).** A [documentação detalhada](docs/DOCUMENTACAO.md) explica o que foi feito, como cada parte funciona e o que foi testado.
 
 ![Aba CPU](docs/1-cpu.png)
 
 | Aba | Conteúdo |
 |---|---|
-| CPU | Identificação, codinome, TDP e limites, clocks, multiplicador, instruções, gráfico de uso e clock por thread |
+| CPU | Identificação, codinome, encaixe, TDP e limites, clocks, faixa de multiplicador, uncore, tensão do firmware, instruções, gráfico de uso e clock por thread |
 | Caches | L1d, L1i, L2 e L3 com tamanho, associatividade, conjuntos, linha e compartilhamento |
 | Placa-mãe | Placa, BIOS/UEFI, chipset, host bridge, Secure Boot, TPM, Wi-Fi, Bluetooth, Ethernet, áudio, USB, armazenamento, NPU, slots e portas |
-| Memória | Tipo, capacidade, canais, slots, velocidade, uso em tempo real |
+| Memória | Tipo, capacidade, canais, slots, velocidade, clock da DRAM, FSB:DRAM, largura do barramento, banda máxima, uso em tempo real |
 | SPD | Módulo, fabricante, CRC e tabela de timings JEDEC (DDR3, DDR4 e DDR5) |
-| Gráficos | Seletor de GPU, PCI, driver, VBIOS, APIs, VRAM, clocks, temperatura, ventoinha, potência, uso |
+| Gráficos | Seletor de GPU, chip, arquitetura, litografia, marca da placa, unidades de execução, PCI, Resizable BAR, driver, VBIOS, APIs, ray tracing, mesh shaders, VRAM, barramento e banda, limitador de clock, clocks, temperatura, ventoinha, potência, uso |
 | Sensores | Todas as leituras com mínimo, atual, máximo, média e histórico |
-| Benchmark | Teste de CPU single e multi-thread |
+| Benchmark | Teste de CPU single e multi-thread e teste de GPU em Vulkan |
 | Relatório | Relatório com os dados de todas as abas, exportável em PDF e JSON |
 
 ## Temas e idiomas
@@ -29,33 +29,106 @@ O botão **Configurações** troca o tema (claro, escuro ou padrão do sistema) 
 - O relatório em PDF, os motivos de N/A e a linha de comando seguem o idioma escolhido. No JSON, só rótulos e motivos mudam; as chaves e os números são sempre iguais.
 - Nomes vindos do hardware ou do kernel, como `Package id 0`, não são traduzidos.
 
-## Build
+## Instalar e executar
 
-Precisa do Rust 1.95 ou mais novo.
+Há dois caminhos: usar um pacote pronto ou compilar o código-fonte. Os pacotes são gerados pelo workflow **Pacotes** do GitHub ([como gerar](#gerar-os-pacotes-para-distribuir)).
+
+### Windows 10 ou 11 (64 bits), com o pacote pronto
+
+| Arquivo | Como usar |
+|---|---|
+| `bira-pc-monitor-<versão>-x64.msi` | Clique duas vezes, aceite o pedido de administrador e abra **Bira PC Monitor** no menu Iniciar. Para remover, **Configurações > Aplicativos** |
+| `bira-pc-monitor-<versão>-windows-x64-portatil.zip` | Extraia e abra `bira-pc-monitor.exe`, sem instalar |
+
+Os arquivos não têm assinatura digital. Se aparecer **O Windows protegeu o computador**, clique em **Mais informações** e em **Executar assim mesmo**, desde que o arquivo tenha vindo de quem você conhece. Não é preciso instalar o Visual C++ nem mais nada.
+
+### Linux, com o pacote pronto
 
 ```bash
-cargo build --release
-```
-
-O binário fica em `target/release/bira-pc-monitor`. Para instalar no menu:
-
-```bash
-install -Dm755 target/release/bira-pc-monitor ~/.local/bin/bira-pc-monitor
+tar -xzf bira-pc-monitor-*-linux-x86_64.tar.gz
 ```
 
 ```bash
-install -Dm644 packaging/bira-pc-monitor.desktop ~/.local/share/applications/bira-pc-monitor.desktop
+cd bira-pc-monitor-*-linux-x86_64
 ```
 
-### Windows
+```bash
+./instalar.sh
+```
 
-Precisa também do [Build Tools do Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/) com "Desenvolvimento para desktop com C++". Para compilar e abrir:
+O script instala só para o seu usuário, em `~/.local/bin`, e cria o atalho no menu. Para apenas experimentar, rode `./bira-pc-monitor`; para desinstalar, `./instalar.sh --remover`. O pacote do CI é compilado no Ubuntu 22.04 e roda em distribuições dessa época em diante.
+
+### Linux, a partir do código-fonte
+
+1. Instale o que falta. No Arch:
+
+   ```bash
+   sudo pacman -S --needed git rust base-devel
+   ```
+
+   No Debian ou Ubuntu (no Fedora, `sudo dnf install git gcc curl`), instale as ferramentas e depois o Rust pelo [rustup](https://rustup.rs), porque o do repositório costuma ser antigo:
+
+   ```bash
+   sudo apt install git build-essential curl
+   ```
+
+   ```bash
+   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+   ```
+
+2. Baixe o projeto:
+
+   ```bash
+   git clone https://github.com/LuizUbiratan16/Bira-PC-Monitor.git
+   ```
+
+   ```bash
+   cd Bira-PC-Monitor
+   ```
+
+3. Compile e instale:
+
+   ```bash
+   ./instalar.sh
+   ```
+
+A primeira compilação baixa as dependências e leva alguns minutos. `./instalar.sh --so-compilar` gera só o executável, em `target/release/bira-pc-monitor`.
+
+### Windows, a partir do código-fonte
+
+Instale o [Git](https://git-scm.com/download/win), o [Rust](https://rustup.rs) 1.95 ou mais novo e o [Build Tools do Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/) com "Desenvolvimento para desktop com C++". Depois, no PowerShell:
+
+```powershell
+git clone https://github.com/LuizUbiratan16/Bira-PC-Monitor.git
+```
+
+```powershell
+cd Bira-PC-Monitor
+```
 
 ```powershell
 cargo run --release
 ```
 
-O executável fica em `target\release\bira-pc-monitor.exe` e não depende de mais nada. A janela leva cerca de 3 segundos para mostrar os primeiros dados, enquanto o Windows abre os contadores de desempenho.
+O executável fica em `target\release\bira-pc-monitor.exe`. A janela leva cerca de 3 segundos para mostrar os primeiros dados, enquanto o Windows abre os contadores de desempenho.
+
+## Gerar os pacotes para distribuir
+
+No GitHub, abra **Actions > Pacotes > Run workflow**. Quando terminar, a própria execução oferece para baixar `windows` (MSI e zip) e `linux` (tar.gz). O workflow instala o MSI e o tar.gz em uma máquina limpa e roda o programa antes de publicar os arquivos. Uma tag `v*` também cria um rascunho de release com os três, que só fica público quando alguém o publica.
+
+Na própria máquina:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\windows\build-msi.ps1
+```
+
+O comando acima exige, além do Rust e do Build Tools, o [SDK do .NET](https://dotnet.microsoft.com/download), usado pelo WiX 5.
+
+```bash
+packaging/linux/empacotar.sh
+```
+
+O pacote Linux feito na sua máquina só roda em distribuições com a mesma glibc ou mais nova; para distribuir, prefira o do workflow. Os arquivos saem em `dist/`.
 
 ### Dependências do sistema (Linux)
 
@@ -66,7 +139,7 @@ Nenhuma biblioteca C precisa de cabeçalhos na compilação; tudo abaixo é carr
 | `libxkbcommon`, `wayland` ou `libx11` / `libxkbcommon0`, `libwayland-client0` ou `libx11-6` | Janela | Sim |
 | `mesa` / `libgl1`, `libegl1` | Renderização OpenGL | Sim |
 | `hwdata` / `pci.ids` | Nomes de chipset e GPU | Não, mostra os IDs |
-| `vulkan-icd-loader` / `libvulkan1` | Versão do Vulkan e VRAM | Não |
+| `vulkan-icd-loader` / `libvulkan1` | Versão do Vulkan, VRAM, recursos e benchmark de GPU | Não |
 | `nvidia-utils` / driver proprietário | Métricas NVIDIA (NVML ou `nvidia-smi`) | Não |
 | `glib2` / `libglib2.0-bin` | Tema do sistema (`gdbus`) | Não, usa o tema escuro |
 | `polkit` | Botão "Autorizar leitura única" da aba Memória | Não |
@@ -86,6 +159,7 @@ cargo build --release --no-default-features
 ```
 bira-pc-monitor --report ARQUIVO       Salva o relatório em .pdf ou .json, sem abrir janela (- imprime o JSON)
 bira-pc-monitor --bench                Benchmark, sozinho ou com --report
+bira-pc-monitor --gpu-bench            Benchmark da primeira GPU, em Vulkan
 bira-pc-monitor --screenshots DIR      Imagem de cada aba
 bira-pc-monitor --lang pt|en|fr|de     Idioma, só nesta execução
 bira-pc-monitor --theme TEMA           system, light ou dark, só nesta execução
@@ -123,7 +197,7 @@ crates/core             bira-core: modelos, idiomas, monitor, benchmark e relat�
   src/i18n.rs           Text, t!() e o catálogo em i18n/catalog.rs
   src/report.rs         Modelo do relatório, JSON e PDF
 crates/hardware-hal     Traits por subsistema, Backend e os ids dos sensores
-crates/gpu-common       NVML, nvidia-smi e Vulkan
+crates/gpu-common       NVML, nvidia-smi, Vulkan e o benchmark de GPU
 crates/platform-linux   Coleta por /proc e /sys: CPU, memória, placa, PCI, GPUs, sensores
   src/parse.rs          Parsers dos formatos de texto do kernel
   tests/                Fixtures e o JSON de referência
@@ -131,6 +205,8 @@ crates/platform-windows Coleta por APIs nativas: CPU, memória, placa, SMBIOS, P
   src/parse.rs          Formatos do Windows, testados em qualquer sistema
 crates/runtime          bira-pc-monitor-core: o core mais a plataforma, é o que a UI usa
 crates/ui               Binário bira-pc-monitor (egui)
+packaging               MSI do Windows, pacote do Linux e atalho de menu
+instalar.sh             Compila e instala no Linux
 ```
 
 Uma thread dedicada roda os coletores e publica um `Arc<Snapshot>` em um canal limitado. A UI só redesenha quando chega um snapshot ou há interação. Um coletor que falhe, entre em pânico ou deixe de responder vira um aviso na barra de status sem afetar os outros; os valores dele passam a N/A, e o programa continua fechando.
@@ -148,7 +224,9 @@ Uma thread dedicada roda os coletores e publica um `Arc<Snapshot>` em um canal l
 
 ## Benchmark
 
-Cada unidade de trabalho repete as mesmas contas e confere uma soma de verificação, então uma CPU instável é detectada. 1000 pontos equivalem a um núcleo do Core i3-1115G4 a 4,1 GHz. Compare apenas resultados com a mesma versão (`bira-bench-1`) e binários `--release`. Os pontos não têm relação com os do CPU-Z.
+Cada unidade de trabalho repete as mesmas contas e confere uma soma de verificação, então uma CPU instável é detectada. 1000 pontos equivalem a um núcleo de um Pentium 4 de 3,0 GHz. **Essa escala é uma estimativa**: o Pentium 4 não foi medido. O Core i3-1115G4 foi, e a distância entre os dois vem do Single Thread do PassMark ([i3-1115G4](https://www.cpubenchmark.net/cpu.php?id=3877), [Pentium 4](https://www.cpubenchmark.net/compare/1074vs5170/Intel-Pentium-4-3.00GHz-vs-Intel-i3-13100)). Compare apenas resultados com a mesma versão (`bira-bench-2`) e binários `--release`. Os pontos não têm relação com os do CPU-Z.
+
+O teste de GPU (`bira-gpu-bench-1`) roda em Vulkan, sem abrir janela: contas com float, contas com inteiros e cópia de memória. A pontuação é a média geométrica das três, e 1000 pontos equivalem à GPU integrada do Core i3-1115G4, medida neste projeto. Os resultados dos cálculos são conferidos. Só rodou em hardware real nessa GPU.
 
 ## Plataformas
 
@@ -156,7 +234,7 @@ Cada unidade de trabalho repete as mesmas contas e confere uma soma de verifica�
 |---|---|
 | Linux x86-64 | Testado e **validado em hardware real** (um notebook Intel) |
 | Linux ARM64 | Testado com fixtures e no CI; **não validado** em hardware real |
-| Windows x86-64 | CPU, memória, placa-mãe, SMBIOS e GPU Intel integrada testados e **validados em hardware real** (um notebook Dell com Core Ultra 7 165U). GPUs AMD, NVIDIA e Intel dedicadas **não validadas**. **Sensores da placa e do processador e SPD indisponíveis** |
+| Windows x86-64 | CPU, memória, placa-mãe, SMBIOS e GPU Intel integrada testados e **validados em hardware real** (um notebook Dell com Core Ultra 7 165U). GPUs AMD, NVIDIA e Intel dedicadas **não validadas**. **Sensores da placa e do processador e SPD indisponíveis**. Os dados mais novos (encaixe, tensão do firmware, chip da GPU e afins) e o benchmark de GPU **não validados** |
 | Windows ARM64 | Testado no CI; **não validado** em hardware real |
 | macOS | **Indisponível**. Só os crates sem plataforma compilam e são testados no CI |
 
@@ -182,11 +260,12 @@ O CI (`.github/workflows/ci.yml`) roda `fmt`, `clippy`, os testes com e sem feat
 
 - No Linux, o uso de GPU Intel soma apenas os processos do seu usuário. O contador global exige `CAP_PERFMON`.
 - Codinomes e litografias vêm de uma tabela interna. Modelos novos aparecem como N/A até serem incluídos.
+- No Linux, encaixe, tensão do firmware, clock da DRAM, FSB:DRAM, largura e banda da memória dependem da mesma leitura autorizada do SMBIOS.
 - O TDP só aparece em CPUs que o informam pelo RAPL, em geral Intel.
 - Em ARM, o kernel informa o tipo dos núcleos, não o nome do chip.
 - O bus é o valor nominal do CPUID, não uma medição. CPUs AMD não o informam.
 - Alguns sensores ACPI são valores fixos do firmware. O Bira PC Monitor mostra o que o firmware responde.
-- No Linux, a aba Placa-mãe lista só dispositivos PCI: Bluetooth, adaptadores USB, slots e portas ainda não aparecem.
+- No Linux, slots e portas só aparecem depois da leitura autorizada da tabela SMBIOS (ou rodando como root). Bluetooth fora do USB não é listado, e o padrão do Wi-Fi e a versão do Bluetooth não são lidos.
 - No Windows, fora da GPU, temperaturas, tensões, ventoinhas, potência, TDP e SPD exigem um driver de kernel, que o programa não instala.
 - No Windows, a potência das GPUs AMD em watts não é lida, e GPUs integradas da Intel não informam a temperatura ao driver.
 - No Windows com Hyper-V ligado, comum por causa da segurança baseada em virtualização, o CPUID não informa o bus nem o clock máximo, que passam a vir do SMBIOS, e VT-x pode sumir da lista de instruções.
@@ -205,8 +284,8 @@ Os dois usam um driver próprio em modo kernel. No Linux, estes itens exigiriam 
 | TDP e PPT da AMD | `ryzen_smu` ou FFI com o RyzenAdj |
 | SPD sem driver, escrita de SPD | Acesso direto ao SMBus. Deixado de fora por risco de corromper o módulo |
 | Hotspot e temperatura de memória NVIDIA | NVAPI, sem equivalente público no Linux |
-| ROPs, TMUs, shaders, tamanho do die | Base própria por device ID, além de `libdrm_amdgpu` (AMD) e NVML/CUDA (NVIDIA) |
-| Tipo e fabricante da VRAM | `libdrm_amdgpu` na AMD; NVAPI na NVIDIA |
+| ROPs, TMUs, tamanho do die | Base própria por device ID |
+| Tipo, fabricante e banda da VRAM | `libdrm_amdgpu` na AMD; NVAPI na NVIDIA |
 | Extração do VBIOS | Leitura de `rom` no sysfs como root |
 | Uso global da GPU Intel e por engine no Linux | `perf_event_open` no PMU do i915/xe com `CAP_PERFMON` |
 | Sensores de iluminação, bombas, hubs USB | Protocolos proprietários por fabricante (liquidctl, OpenRGB) |
