@@ -1,6 +1,6 @@
 [package]
 name = "bira-pc-monitor"
-description = "Inspeção e telemetria de hardware para Linux, no estilo CPU-Z + GPU-Z"
+description = "Inspeção e telemetria de hardware para Linux e Windows, no estilo CPU-Z + GPU-Z"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,3 +19,6 @@ eframe.workspace = true
 image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_System_Console"] }

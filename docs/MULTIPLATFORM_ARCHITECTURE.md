@@ -19,7 +19,7 @@ Resultado da Fase 1, feita em 28/12/2026 sobre o commit `2756b7d` (branch `dev`)
 - [15. Decisões pendentes](#15-decisões-pendentes)
 - [16. Andamento](#16-andamento)
 
-> **Situação em 28/12/2026:** as Sprints 1 a 6 foram feitas; o registro está na [seção 16](#16-andamento). As seções 1 a 8 descrevem o código **antes** delas.
+> **Situação em 28/12/2026:** as Sprints 1 a 7 foram feitas; o registro está na [seção 16](#16-andamento). As seções 1 a 8 descrevem o código **antes** delas.
 
 ## 1. Resumo
 
@@ -467,7 +467,7 @@ A Sprint 5 vem antes do Windows porque todo backend novo herda o comportamento d
 
 ## 16. Andamento
 
-A UI não mudou em nenhuma sprint. São 70 testes, todos passando no notebook, com e sem as features.
+A UI só mudou na Sprint 7, com autorização, para compilar no Windows.
 
 | Sprint | Feito | Decisões e mudanças de contrato |
 |---|---|---|
@@ -477,10 +477,37 @@ A UI não mudou em nenhuma sprint. São 70 testes, todos passando no notebook, c
 | 4 | `platform-linux`, `gpu-common`, `runtime` | `PciDevice` perdeu o campo `path`; os parsers do Linux saíram da API do core |
 | 5 | Um thread por coletor, prazos, `Limits`, `nvidia-smi` com prazo, sensor lento travado | Um coletor que atrasa passa a ser esperado só 100 ms, até voltar a responder |
 | 6 | ARM64 por `implementer` e `part`, nome pela árvore de dispositivos | A tabela de núcleos cobre os tipos comuns; os demais aparecem pelo código |
+| 7 | `platform-windows` com CPU, memória, placa, SMBIOS e PCI; UI no Windows; CI com a UI em Windows x86-64 e ARM64 | Detalhes abaixo |
 
-**Regressões:** nenhuma encontrada. O relatório do notebook antes e depois tem os mesmos campos e dados estáticos.
+### Sprint 7
+
+**Fontes escolhidas**, todas sem administrador, sem WMI e sem processos externos:
+
+| Dado | API |
+|---|---|
+| Topologia e caches | `GetLogicalProcessorInformationEx`, com grupos de processadores |
+| Nome, fabricante, microcode | Registro (`HARDWARE\DESCRIPTION\System\CentralProcessor`) |
+| Family, model, instruções | CPUID e a detecção da biblioteca padrão do Rust |
+| Clock base | `CallNtPowerInformation`. O `~MHz` do registro foi descartado: nesta máquina ele traz 2688, e o clock base é 1700 |
+| Bus e clock máximo | CPUID 0x16; se vier zerado, como sob o Hyper-V, estrutura 4 do SMBIOS |
+| Uso total | `GetSystemTimes` |
+| Uso e clock por CPU | PDH, `Processor Information`: `% Processor Time` e `% Processor Performance` × clock nominal |
+| Memória, cache e paginação | `GlobalMemoryStatusEx`, `GetPerformanceInfo`, `EnumPageFilesW` |
+| Placa, BIOS, gabinete e módulos | `GetSystemFirmwareTable` (`RSMB`). Funcionou sem administrador |
+| Boot e Secure Boot | `GetFirmwareType` e registro |
+| Chipset e host bridge | `cfgmgr32`. O Windows não tem `pci.ids`: o nome é o do driver, às vezes genérico |
+
+**Mudanças de contrato:** `CollectError::Api`, para falhas de APIs nativas; `SpdReport::unsupported`, fora do JSON; `BoardInfo::from_smbios`; `smbios::processor_clocks`. A fachada exporta `Platform` (no Linux é o próprio `SysRoot`, que continua exportado) e `system_language`.
+
+**Mudanças na UI:** `Platform` no lugar de `SysRoot`; o `gdbus` só no Linux, com o tema nativo no Windows; configurações em `%APPDATA%`; relatórios abertos pelo Explorer; botão do `pkexec` só no Linux; avisos próprios nas abas Caches e Gráficos; o console que o Explorer cria para o programa é solto ao abrir a janela.
+
+**Validado em hardware real:** notebook Dell com Core Ultra 7 165U (híbrido, 12 núcleos e 14 threads), 2 × 16 GiB DDR5-5600, Windows 11 com Hyper-V. Nome, núcleos, clock base, L2 e L3, microcode, placa, BIOS, gabinete, Secure Boot, módulos, slots e arquivo de paginação batem com o que o Windows informa por WMI e registro.
+
+**Não testado:** AMD, Windows 10, ARM64 real, mais de 64 CPUs e mais de um soquete. Com mais de 64 CPUs, o clock por CPU só aparece no primeiro grupo.
+
+**Regressões das Sprints 1 a 6:** nenhuma encontrada. O relatório do notebook antes e depois tem os mesmos campos e dados estáticos.
 
 **Não testado:** hardware ARM64, AMD, NVIDIA e Intel `xe`; a janela não foi aberta para conferência visual; o caminho NVML não tem teste.
 
-**Pendente:** Sprints 7 a 11. Ficaram para a 7 as mensagens próprias de cada plataforma em `CollectError` e a variante para APIs nativas. A identificação inicial (`Source::open`) ainda não tem prazo: se travar, a janela fica carregando, mas fecha.
+**Pendente:** Sprints 8 a 11. A identificação inicial (`Source::open`) ainda não tem prazo: se travar, a janela fica carregando, mas fecha.
 

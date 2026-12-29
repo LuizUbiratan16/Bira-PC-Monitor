@@ -39,13 +39,20 @@ impl Format {
 }
 
 pub fn default_dir() -> String {
-    std::env::var("HOME").unwrap_or_else(|_| ".".into())
+    std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_else(|_| ".".into())
 }
 
 /// Abre o arquivo no aplicativo padrão.
 pub fn open(path: &Path) -> Result<()> {
-    let mut child =
-        Command::new("xdg-open").arg(path).spawn().context(tr("não foi possível executar o xdg-open"))?;
+    let mut child = if cfg!(windows) {
+        // O Explorer só entende caminhos completos; relativo, abriria a pasta Documentos.
+        Command::new("explorer.exe")
+            .arg(std::path::absolute(path)?)
+            .spawn()
+            .context(tr("não foi possível executar o Explorador de Arquivos"))?
+    } else {
+        Command::new("xdg-open").arg(path).spawn().context(tr("não foi possível executar o xdg-open"))?
+    };
     // Espera em outra thread, para não deixar um processo zumbi.
     std::thread::spawn(move || child.wait());
     Ok(())
@@ -83,14 +90,14 @@ pub fn write_new(
 mod tests {
     use std::time::Duration;
 
-    use bira_pc_monitor_core::{SysRoot, collect_once};
+    use bira_pc_monitor_core::{Platform, collect_once};
 
     use super::*;
 
     /// Usa o hardware da máquina que roda o teste, sem supor quais métricas existem.
     #[test]
     fn exports_every_format_without_overwriting() {
-        let snapshot = collect_once(SysRoot::default(), 2, Duration::from_millis(50)).unwrap();
+        let snapshot = collect_once(Platform::default(), 2, Duration::from_millis(50)).unwrap();
         let dir = std::env::temp_dir().join(format!("bira-pc-monitor-export-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let dir_text = dir.to_str().unwrap();

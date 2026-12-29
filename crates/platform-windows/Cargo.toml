@@ -1,0 +1,27 @@
+[package]
+name = "bira-platform-windows"
+description = "Coleta de hardware do Bira PC Monitor no Windows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+bira-core.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+bira-hardware-hal.workspace = true
+windows-sys = { workspace = true, features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_System_Performance",
+    "Win32_System_Power",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }
+
+[target.'cfg(all(windows, any(target_arch = "x86", target_arch = "x86_64")))'.dependencies]
+raw-cpuid.workspace = true

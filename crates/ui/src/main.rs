@@ -3,6 +3,7 @@ mod export;
 mod help;
 mod screenshots;
 mod settings;
+#[cfg(target_os = "linux")]
 mod system_theme;
 mod tabs;
 mod widgets;
@@ -11,7 +12,7 @@ use std::{path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use bira_pc_monitor_core::{
-    SysRoot, bench, collect_once,
+    Platform, bench, collect_once,
     i18n::{self, Language, language, tr},
     report, t,
 };
@@ -83,6 +84,8 @@ fn main() -> Result<()> {
     if args.report.is_some() || args.bench {
         return headless(&args);
     }
+    #[cfg(windows)]
+    hide_own_console();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Bira PC Monitor")
@@ -101,6 +104,20 @@ fn main() -> Result<()> {
     .map_err(|e| anyhow::anyhow!("{}", t!("não foi possível abrir a janela: {0}", e.to_string())))
 }
 
+/// Aberto pelo Explorer, o programa ganha um console só dele, que ficaria atrás da janela. Aberto por
+/// um terminal, o console é do terminal e continua valendo.
+#[cfg(windows)]
+fn hide_own_console() {
+    use windows_sys::Win32::System::Console::{FreeConsole, GetConsoleProcessList};
+    let mut processes = [0_u32; 2];
+    // SAFETY: a lista tem o tamanho informado; soltar o console não invalida nada que a UI use.
+    unsafe {
+        if GetConsoleProcessList(processes.as_mut_ptr(), 2) == 1 {
+            FreeConsole();
+        }
+    }
+}
+
 fn headless(args: &Args) -> Result<()> {
     let result = if args.bench {
         eprintln!("{}", t!("Benchmark em andamento, cerca de {0} s...", 2 * tabs::bench::PHASE.as_secs()));
@@ -114,7 +131,7 @@ fn headless(args: &Args) -> Result<()> {
         }
         return Ok(());
     };
-    let snapshot = collect_once(SysRoot::default(), 2, Duration::from_secs(1))?;
+    let snapshot = collect_once(Platform::default(), 2, Duration::from_secs(1))?;
     if path.as_os_str() == "-" {
         println!("{}", report::to_json(&snapshot, result.as_ref())?);
         return Ok(());

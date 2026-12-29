@@ -10,6 +10,9 @@ pub struct SpdReport {
     pub modules: Vec<SpdModule>,
     /// Por que não há módulos, ou por que algum falhou.
     pub notes: Vec<Text>,
+    /// Preenchido pelas plataformas que nunca dão acesso ao SPD nem aos timings ativos.
+    #[serde(skip)]
+    pub unsupported: Option<Text>,
 }
 
 /// O número de série do módulo é descartado.

@@ -37,19 +37,37 @@ jobs:
       - name: Relatório na máquina do runner (teste de fumaça)
         run: cargo run --locked -p bira-pc-monitor -- --report -
 
+  windows:
+    name: Windows (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal -c clippy
+      - run: cargo +stable clippy --workspace --all-targets --locked
+      # Os testes de platform-linux montam árvores do /sys com links simbólicos, que só o Linux tem.
+      - run: cargo +stable test --workspace --exclude bira-platform-linux --locked
+      - name: Relatório na máquina do runner (teste de fumaça)
+        run: cargo +stable run --locked -p bira-pc-monitor -- --report -
+
   portable:
     name: crates portáveis (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-11-arm, macos-26, macos-26-intel]
+        os: [macos-26, macos-26-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal
-      # Sem backend para estes sistemas ainda: isto não é suporte, é garantia de que o core não
-      # voltou a depender do Linux.
-      - run: cargo +stable test --locked -p bira-core -p bira-hardware-hal -p bira-gpu-common
+      # Sem backend para o macOS ainda: isto não é suporte, é garantia de que o core não voltou a
+      # depender de um sistema.
+      - run: >
+          cargo +stable test --locked
+          -p bira-core -p bira-hardware-hal -p bira-gpu-common -p bira-platform-windows
       - run: cargo +stable check --locked -p bira-pc-monitor-core
 
   msrv:

@@ -72,6 +72,12 @@ pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut State) {
                 });
             }
         }
+        // No Windows a tabela não exige autorização: se faltou, não há o que o usuário possa liberar.
+        None if cfg!(windows) => section(ui, tr("Mais detalhes"), |ui| {
+            if let Some(reason) = &m.smbios.note {
+                ui.label(t!("vem da tabela SMBIOS: {0}", reason).to_string());
+            }
+        }),
         None => section(ui, tr("Mais detalhes"), |ui| {
             ui.label(
                 tr("Slots, canais e a velocidade configurada ficam na tabela SMBIOS, que o Linux restringe ao root."),

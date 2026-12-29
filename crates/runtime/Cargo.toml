@@ -17,3 +17,6 @@ bira-hardware-hal.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 bira-platform-linux = { workspace = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+bira-platform-windows.workspace = true

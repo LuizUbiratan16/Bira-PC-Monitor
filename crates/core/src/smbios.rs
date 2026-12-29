@@ -1,6 +1,6 @@
-//! Parser da tabela SMBIOS (a mesma fonte do `dmidecode`), restrito à memória.
+//! Parser da tabela SMBIOS (a mesma fonte do `dmidecode`): memória aqui, placa em [`crate::board`].
 //!
-//! O arquivo só é legível pelo root. A UI pode pedir autorização e entregar os bytes aqui.
+//! No Linux o arquivo só é legível pelo root; a UI pode pedir autorização e entregar os bytes aqui.
 
 use serde::Serialize;
 
@@ -71,6 +71,46 @@ fn channel_name(text: &str) -> Option<String> {
 
 pub fn parse(table: &[u8]) -> Result<SmbiosMemory> {
     let mut memory = SmbiosMemory::default();
+    for_each(table, |kind, s| match kind {
+        16 if s.byte(5) == Some(3) => {
+            memory.slots += u32::from(s.word(0x0D).unwrap_or(0));
+            memory.ecc = s.byte(6).and_then(ecc_name);
+            let kib = match s.dword(0x07) {
+                Some(0x8000_0000) => s.qword(0x0F).map(|bytes| bytes / 1024),
+                other => other.map(u64::from),
+            };
+            if let Some(kib) = kib {
+                *memory.max_capacity_mib.get_or_insert(0) += kib / 1024;
+            }
+        }
+        17 => memory.modules.push(memory_device(s)),
+        _ => {}
+    })?;
+    Ok(memory)
+}
+
+/// Clocks do processador segundo o firmware, em MHz. `None` se ele não os preencheu.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ProcessorClocks {
+    pub bus: Option<u16>,
+    /// Máximo que a placa declara para o processador instalado.
+    pub max: Option<u16>,
+}
+
+/// Lê a primeira estrutura do tipo 4.
+pub fn processor_clocks(table: &[u8]) -> Result<ProcessorClocks> {
+    let mut clocks = None;
+    for_each(table, |kind, s| {
+        if kind == 4 && clocks.is_none() {
+            let mhz = |at| s.word(at).filter(|v| *v != 0);
+            clocks = Some(ProcessorClocks { bus: mhz(0x12), max: mhz(0x14) });
+        }
+    })?;
+    Ok(clocks.unwrap_or_default())
+}
+
+/// Percorre as estruturas da tabela, com o tipo de cada uma.
+pub(crate) fn for_each(table: &[u8], mut visit: impl FnMut(u8, &Structure)) -> Result<()> {
     let mut rest = table;
     let mut structures = 0_u32;
     while rest.len() >= 4 {
@@ -83,39 +123,26 @@ pub fn parse(table: &[u8]) -> Result<SmbiosMemory> {
         let end = tail.windows(2).position(|w| w == [0, 0]).unwrap_or(tail.len());
         let strings: Vec<String> =
             tail[..end].split(|b| *b == 0).map(|s| String::from_utf8_lossy(s).trim().to_owned()).collect();
-        let s = Structure { body, strings: &strings };
-        match kind {
-            16 if s.byte(5) == Some(3) => {
-                memory.slots += u32::from(s.word(0x0D).unwrap_or(0));
-                memory.ecc = s.byte(6).and_then(ecc_name);
-                let kib = match s.dword(0x07) {
-                    Some(0x8000_0000) => s.qword(0x0F).map(|bytes| bytes / 1024),
-                    other => other.map(u64::from),
-                };
-                if let Some(kib) = kib {
-                    *memory.max_capacity_mib.get_or_insert(0) += kib / 1024;
-                }
-            }
-            17 => memory.modules.push(memory_device(&s)),
-            127 => break,
-            _ => {}
+        if kind == 127 {
+            break;
         }
+        visit(kind, &Structure { body, strings: &strings });
         structures += 1;
         rest = tail.get(end + 2..).unwrap_or_default();
     }
     if structures == 0 {
         return Err(CollectError::parse("SMBIOS", t!("tabela vazia")));
     }
-    Ok(memory)
+    Ok(())
 }
 
-struct Structure<'a> {
+pub(crate) struct Structure<'a> {
     body: &'a [u8],
     strings: &'a [String],
 }
 
 impl Structure<'_> {
-    fn byte(&self, at: usize) -> Option<u8> {
+    pub(crate) fn byte(&self, at: usize) -> Option<u8> {
         self.body.get(at).copied()
     }
     fn word(&self, at: usize) -> Option<u16> {
@@ -127,7 +154,7 @@ impl Structure<'_> {
     fn qword(&self, at: usize) -> Option<u64> {
         Some(u64::from_le_bytes(self.body.get(at..at + 8)?.try_into().ok()?))
     }
-    fn string(&self, at: usize) -> String {
+    pub(crate) fn string(&self, at: usize) -> String {
         let index = self.byte(at).unwrap_or(0) as usize;
         index.checked_sub(1).and_then(|i| self.strings.get(i)).cloned().unwrap_or_default()
     }
@@ -198,10 +225,10 @@ fn memory_type(code: u8) -> Option<&'static str> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn structure(kind: u8, len: usize, set: &[(usize, &[u8])], strings: &[&str]) -> Vec<u8> {
+    pub(crate) fn structure(kind: u8, len: usize, set: &[(usize, &[u8])], strings: &[&str]) -> Vec<u8> {
         let mut body = vec![0u8; len];
         body[0] = kind;
         body[1] = len as u8;
@@ -261,6 +288,20 @@ mod tests {
         assert_eq!((first.rated_mts, first.configured_mts), (Some(3200), Some(2667)));
         assert_eq!(first.configured_volts, Some(1.2));
         assert_eq!(m.modules[1].size_mib, None);
+    }
+
+    #[test]
+    fn processor_clocks_from_the_firmware() {
+        let cpu = |bus: u16, max: u16| {
+            structure(4, 0x30, &[(0x12, &bus.to_le_bytes()), (0x14, &max.to_le_bytes())], &["U3E1"])
+        };
+        let mut table = cpu(100, 4900);
+        table.extend(cpu(133, 3000));
+        let first = ProcessorClocks { bus: Some(100), max: Some(4900) };
+        assert_eq!(processor_clocks(&table).unwrap(), first);
+        assert_eq!(processor_clocks(&cpu(0, 0)).unwrap(), ProcessorClocks::default());
+        assert_eq!(processor_clocks(&module("A", 1)).unwrap(), ProcessorClocks::default());
+        assert!(processor_clocks(&[]).is_err());
     }
 
     #[test]

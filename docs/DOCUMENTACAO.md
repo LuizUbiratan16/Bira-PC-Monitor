@@ -21,7 +21,7 @@ Este documento descreve o que foi construído, como cada parte funciona, de onde
 
 ## 1. O que foi feito
 
-O programa reúne, em uma janela nativa para Linux, as funções do CPU-Z e do GPU-Z. O nome original era CoreZ (`corez`), que ainda aparece nos primeiros commits. Foi desenvolvido em quatro etapas:
+O programa reúne, em uma janela nativa para Linux e Windows, as funções do CPU-Z e do GPU-Z. O nome original era CoreZ (`corez`), que ainda aparece nos primeiros commits. Foi desenvolvido em quatro etapas:
 
 | Etapa | Conteúdo |
 |---|---|
@@ -50,6 +50,7 @@ O projeto é um workspace Cargo. As dependências apontam só para baixo, e `bir
 | `crates/hardware-hal` | Contratos entre o core e cada sistema, e os ids dos sensores |
 | `crates/gpu-common` | NVML, `nvidia-smi` e Vulkan |
 | `crates/platform-linux` | Coleta no Linux |
+| `crates/platform-windows` | Coleta no Windows |
 | `crates/runtime` (`bira-pc-monitor-core`) | Fachada que escolhe a plataforma |
 | `crates/ui` (`bira-pc-monitor`) | Janela em egui, linha de comando, temas e configurações |
 

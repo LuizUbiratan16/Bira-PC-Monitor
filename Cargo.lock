@@ -165,6 +165,7 @@ dependencies = [
  "image",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -174,6 +175,7 @@ dependencies = [
  "bira-core",
  "bira-hardware-hal",
  "bira-platform-linux",
+ "bira-platform-windows",
 ]
 
 [[package]]
@@ -186,6 +188,16 @@ dependencies = [
  "raw-cpuid",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "bira-platform-windows"
+version = "0.1.0"
+dependencies = [
+ "bira-core",
+ "bira-hardware-hal",
+ "raw-cpuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

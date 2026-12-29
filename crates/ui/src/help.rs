@@ -4,7 +4,7 @@ pub fn text(language: Language) -> &'static str {
     match language {
         Language::Portuguese => {
             "\
-Bira PC Monitor: inspeção e telemetria de hardware para Linux
+Bira PC Monitor: inspeção e telemetria de hardware para Linux e Windows
 
 Uso: bira-pc-monitor [opções]
 
@@ -21,7 +21,7 @@ Sem opções, abre a interface gráfica.
         }
         Language::English => {
             "\
-Bira PC Monitor: hardware inspection and telemetry for Linux
+Bira PC Monitor: hardware inspection and telemetry for Linux and Windows
 
 Usage: bira-pc-monitor [options]
 
@@ -38,7 +38,7 @@ Without options, opens the graphical interface.
         }
         Language::French => {
             "\
-Bira PC Monitor : inspection et télémétrie du matériel pour Linux
+Bira PC Monitor : inspection et télémétrie du matériel pour Linux et Windows
 
 Utilisation : bira-pc-monitor [options]
 
@@ -55,7 +55,7 @@ Sans option, ouvre l'interface graphique.
         }
         Language::German => {
             "\
-Bira PC Monitor: Hardware-Informationen und -Telemetrie für Linux
+Bira PC Monitor: Hardware-Informationen und -Telemetrie für Linux und Windows
 
 Aufruf: bira-pc-monitor [Optionen]
 

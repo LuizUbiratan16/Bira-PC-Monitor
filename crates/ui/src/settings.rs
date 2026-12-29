@@ -1,11 +1,14 @@
-//! Preferências salvas em `~/.config/bira-pc-monitor/config.json`.
+//! Preferências salvas em `~/.config/bira-pc-monitor/config.json`, ou em `%APPDATA%` no Windows.
 
 use std::{
     fs, io,
     path::{Path, PathBuf},
 };
 
-use bira_pc_monitor_core::i18n::{Language, tr};
+use bira_pc_monitor_core::{
+    i18n::{Language, tr},
+    system_language,
+};
 use eframe::egui::ThemePreference;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -56,7 +59,7 @@ pub struct Settings {
 
 impl Settings {
     pub fn language(&self) -> Language {
-        self.language.unwrap_or_else(Language::from_system)
+        self.language.unwrap_or_else(system_language)
     }
 
     pub fn load(path: Option<&Path>) -> Self {
@@ -76,7 +79,7 @@ impl Settings {
     }
 
     pub fn save(&self, path: Option<&Path>) -> io::Result<()> {
-        let path = path.ok_or_else(|| io::Error::other("HOME?"))?;
+        let path = path.ok_or_else(|| io::Error::other(if cfg!(windows) { "APPDATA?" } else { "HOME?" }))?;
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
         }
@@ -94,7 +97,11 @@ fn legacy_path(path: &Path) -> Option<PathBuf> {
 
 pub fn path() -> Option<PathBuf> {
     let absolute = |name| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
-    let config = absolute("XDG_CONFIG_HOME").or_else(|| Some(absolute("HOME")?.join(".config")))?;
+    let config = if cfg!(windows) {
+        absolute("APPDATA")?
+    } else {
+        absolute("XDG_CONFIG_HOME").or_else(|| Some(absolute("HOME")?.join(".config")))?
+    };
     Some(config.join("bira-pc-monitor/config.json"))
 }
 
