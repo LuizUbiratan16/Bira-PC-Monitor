@@ -105,27 +105,23 @@ Números de série e UUIDs nunca são guardados, mostrados ou exportados.
 
 ```
 Cargo.toml              Workspace e versões das dependências
-crates/core             Backend, sem dependência de UI
+crates/core             bira-core: modelos, idiomas, monitor, benchmark e relatório, sem plataforma
   src/metric.rs         Metric<T>: valor, ou o motivo de não haver
-  src/i18n.rs           Idiomas: Text, t!() e o catálogo em i18n/catalog.rs
-  src/format.rs         Valores com unidade no formato do idioma
+  src/monitor.rs        Source, thread de coleta, prazos, comandos e canal
   src/snapshot.rs       Trait Collector, Live, StaticInfo, Snapshot
-  src/monitor.rs        Thread de coleta, comandos e canal
-  src/cpu.rs            cpuinfo, topologia, caches, cpufreq, /proc/stat
-  src/memory.rs         meminfo + SMBIOS + SPD
-  src/smbios.rs         Parser da tabela SMBIOS
-  src/spd.rs            Decodificador DDR3/DDR4/DDR5
-  src/board.rs, pci.rs  DMI, chipset, pci.ids
-  src/gpu/              Trait GpuProbe: amd, intel, nvidia; fdinfo, vulkan
-  src/sensors.rs        hwmon, RAPL e estatísticas
-  src/bench.rs          Benchmark determinístico
-  src/report.rs         Modelo do relatório e JSON
-  src/report/pdf.rs     Desenho do PDF
-  tests/fixtures/       Leituras reais anonimizadas
+  src/smbios.rs, spd.rs Decodificadores da tabela SMBIOS e do SPD DDR3/DDR4/DDR5
+  src/i18n.rs           Text, t!() e o catálogo em i18n/catalog.rs
+  src/report.rs         Modelo do relatório, JSON e PDF
+crates/hardware-hal     Traits por subsistema, Backend e os ids dos sensores
+crates/gpu-common       NVML, nvidia-smi e Vulkan
+crates/platform-linux   Coleta por /proc e /sys: CPU, memória, placa, PCI, GPUs, sensores
+  src/parse.rs          Parsers dos formatos de texto do kernel
+  tests/                Fixtures e o JSON de referência
+crates/runtime          bira-pc-monitor-core: o core mais a plataforma, é o que a UI usa
 crates/ui               Binário bira-pc-monitor (egui)
 ```
 
-Uma thread dedicada roda os coletores e publica um `Arc<Snapshot>` em um canal limitado. A UI só redesenha quando chega um snapshot ou há interação. Um coletor que falhe, ou mesmo entre em pânico, vira um aviso na barra de status sem afetar os outros.
+Uma thread dedicada roda os coletores e publica um `Arc<Snapshot>` em um canal limitado. A UI só redesenha quando chega um snapshot ou há interação. Um coletor que falhe, entre em pânico ou deixe de responder vira um aviso na barra de status sem afetar os outros; os valores dele passam a N/A, e o programa continua fechando.
 
 ### Decisões
 
@@ -142,17 +138,32 @@ Uma thread dedicada roda os coletores e publica um `Arc<Snapshot>` em um canal l
 
 Cada unidade de trabalho repete as mesmas contas e confere uma soma de verificação, então uma CPU instável é detectada. 1000 pontos equivalem a um núcleo do Core i3-1115G4 a 4,1 GHz. Compare apenas resultados com a mesma versão (`bira-bench-1`) e binários `--release`. Os pontos não têm relação com os do CPU-Z.
 
+## Plataformas
+
+| Plataforma | Estado |
+|---|---|
+| Linux x86-64 | Testado e **validado em hardware real** (um notebook Intel) |
+| Linux ARM64 | Testado com fixtures e no CI; **não validado** em hardware real |
+| Windows e macOS | **Indisponível**. Só `bira-core`, `bira-hardware-hal` e `bira-gpu-common` compilam e são testados no CI |
+
 ## O que foi testado
 
 Conferido em hardware real: um notebook com Core i3-1115G4, iGPU Intel (i915) e DDR4 SO-DIMM. Os timings do SPD batem com o `decode-dimms`.
 
-Os backends de **AMD, NVIDIA, Intel `xe`, DDR3 e DDR5** seguem a documentação dos drivers e do JEDEC, mas ainda não rodaram em hardware real. Os parsers de AMD, NVIDIA (`nvidia-smi`), `xe` e DDR5 têm testes com dados montados; o DDR3 e a NVML não têm teste.
+Os backends de **AMD, NVIDIA, Intel `xe`, DDR3 e DDR5** seguem a documentação dos drivers e do JEDEC, mas ainda não rodaram em hardware real. Os testes deles usam dados montados; a NVML não tem teste.
+
+```bash
+cargo test --workspace
+```
+
+O CI (`.github/workflows/ci.yml`) roda `fmt`, `clippy`, os testes com e sem features em Linux x86-64 e ARM64, os crates portáveis em Windows e macOS, o Rust mínimo e a cobertura (mínimo de 85% das linhas, sem contar a interface).
 
 ## Limitações conhecidas
 
 - O uso de GPU Intel soma apenas os processos do seu usuário. O contador global exige `CAP_PERFMON`.
 - Codinomes e litografias vêm de uma tabela interna. Modelos novos aparecem como N/A até serem incluídos.
 - O TDP só aparece em CPUs que o informam pelo RAPL, em geral Intel.
+- Em ARM, o kernel informa o tipo dos núcleos, não o nome do chip.
 - O bus é o valor nominal do CPUID, não uma medição. CPUs AMD não o informam.
 - Alguns sensores ACPI são valores fixos do firmware. O Bira PC Monitor mostra o que o firmware responde.
 - GPUs fora do barramento PCI (SoCs ARM) e conectadas com o programa aberto não são detectadas.

@@ -42,11 +42,15 @@ As nove abas são CPU, Caches, Placa-mãe, Memória, SPD, Gráficos, Sensores, B
 
 ## 3. Arquitetura
 
-O projeto é um workspace Cargo com dois crates:
+O projeto é um workspace Cargo. As dependências apontam só para baixo, e `bira-core` não conhece nenhum sistema operacional:
 
 | Crate | Papel |
 |---|---|
-| `crates/core` (`bira-pc-monitor-core`) | Coleta, interpretação, benchmark, relatório e traduções |
+| `crates/core` (`bira-core`) | Modelos, decodificadores, monitor, benchmark, relatório e traduções |
+| `crates/hardware-hal` | Contratos entre o core e cada sistema, e os ids dos sensores |
+| `crates/gpu-common` | NVML, `nvidia-smi` e Vulkan |
+| `crates/platform-linux` | Coleta no Linux |
+| `crates/runtime` (`bira-pc-monitor-core`) | Fachada que escolhe a plataforma |
 | `crates/ui` (`bira-pc-monitor`) | Janela em egui, linha de comando, temas e configurações |
 
 ### Fluxo dos dados
@@ -76,9 +80,10 @@ O projeto é um workspace Cargo com dois crates:
 | `Metric<T>` | `metric.rs` | Um valor, ou a ausência dele, com uma nota: motivo do N/A, origem ou ressalva |
 | `CollectError` | `error.rs` | Motivo da falha: não existe, sem permissão, recusado pelo driver, conteúdo inesperado ou sem suporte |
 | `Collector` | `snapshot.rs` | Interface dos coletores periódicos |
-| `GpuProbe` | `gpu/mod.rs` | Interface dos backends de GPU |
+| `Source` | `core/src/monitor.rs` | Quem identifica o hardware e cria os coletores |
+| `Backend`, `GpuProbe` | `hardware-hal/src/lib.rs` | O que cada plataforma fornece |
 | `Snapshot` | `snapshot.rs` | Tudo o que se sabe em um instante; é o que a tela e o relatório usam |
-| `SysRoot` | `sysfs.rs` | Raiz de `/proc` e `/sys`; os testes apontam para diretórios montados por eles |
+| `SysRoot` | `platform-linux/src/sysfs.rs` | Raiz de `/proc` e `/sys`; os testes apontam para diretórios montados por eles |
 | `Text` | `i18n.rs` | Mensagem traduzida só ao ser exibida |
 
 ### Threads
@@ -86,12 +91,15 @@ O projeto é um workspace Cargo com dois crates:
 | Thread | Quando existe |
 |---|---|
 | Coleta | Sempre |
+| Um por coletor | Sempre; é o que permite abandonar o que travar |
 | Canais lentos | Só durante a leitura de sensores que demoram 20 ms ou mais, a cada 10 s |
 | Benchmark | Enquanto o teste roda |
 | Leitura do SMBIOS | Enquanto o sistema pede a senha |
 | Tema do sistema | Sempre, à espera de mudanças do portal |
 
 A coleta é isolada com `catch_unwind`; por isso o perfil de release usa `panic = "unwind"`.
+
+Um ciclo espera cada coletor por até 3 s. Quem não responder fica como N/A, com o motivo, até voltar; o fechamento espera no máximo 1 s. O `nvidia-smi` tem prazo de 2 s e só é tentado de novo depois de 30 s.
 
 ## 4. De onde vem cada dado
 
@@ -211,10 +219,10 @@ O tema e o idioma ficam em `~/.config/bira-pc-monitor/config.json`, ou em `$XDG_
 
 ## 14. Testes e validação
 
-São 45 testes automáticos: 40 no backend e 5 na interface.
+São 66 testes automáticos. O de referência (`platform-linux/tests/golden.rs`) compara o JSON de uma máquina montada em fixtures; para aceitar uma mudança intencional, rode com `UPDATE_GOLDEN=1`.
 
 ```bash
-cargo test
+cargo test --workspace
 ```
 
 | Área | O que é verificado |
@@ -248,9 +256,11 @@ cargo test
 
 **Nova métrica:** adicione um `Metric<T>` à struct do coletor, preencha-o com `Metric::from(...)` ou com `Metric::na(t!("motivo"))`, e mostre-o na aba com `field(...)`. Inclua-o também em `report.rs`.
 
-**Novo coletor:** implemente `Collector` e registre-o em `Engine::new`, em `monitor.rs`.
+**Novo sensor:** implemente `SensorProvider` e inclua-o em `backend`, em `platform-linux/src/lib.rs`.
 
-**Nova GPU:** implemente `GpuProbe`, sobrescrevendo só o que o driver oferece, e associe-o ao nome do driver em `GpuCollector::discover`.
+**Nova plataforma:** implemente as traits da HAL, monte um `Backend` e escolha-o em `crates/runtime`.
+
+**Nova GPU:** implemente `GpuProbe`, sobrescrevendo só o que o driver oferece, e associe-o ao nome do driver em `LinuxGpu::discover`.
 
 **Nova mensagem:** use `tr` ou `t!` com o texto em português e acrescente a linha em `catalog.rs`. O `cargo test` aponta o que faltar.
 

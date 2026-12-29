@@ -17,6 +17,9 @@ Resultado da Fase 1, feita em 28/12/2026 sobre o commit `2756b7d` (branch `dev`)
 - [13. Estratégia de testes](#13-estratégia-de-testes)
 - [14. Plano em sprints](#14-plano-em-sprints)
 - [15. Decisões pendentes](#15-decisões-pendentes)
+- [16. Andamento](#16-andamento)
+
+> **Situação em 28/12/2026:** as Sprints 1 a 6 foram feitas; o registro está na [seção 16](#16-andamento). As seções 1 a 8 descrevem o código **antes** delas.
 
 ## 1. Resumo
 
@@ -461,3 +464,23 @@ A Sprint 5 vem antes do Windows porque todo backend novo herda o comportamento d
 | 2 | Que máquinas Windows, Mac e ARM64 estarão disponíveis? | Definir antes da Sprint 7. Sem máquina, o estado máximo é "testado", nunca "validado" |
 | 3 | Autorizar as mudanças de UI da seção 7? | Sim, mas só na sprint de cada plataforma. As Sprints 1 a 6 não precisam |
 | 4 | Aceitar os crates `runtime` e `gpu-common`, fora da estrutura sugerida? | Sim. O primeiro é o que permite não mexer na UI |
+
+## 16. Andamento
+
+A UI não mudou em nenhuma sprint. São 66 testes, todos passando no notebook, com e sem as features.
+
+| Sprint | Feito | Decisões e mudanças de contrato |
+|---|---|---|
+| 1 | Fixtures, JSON de referência, teste do catálogo para todos os crates, CI | `SysRoot::isolated` desliga CPUID, Vulkan e NVML nos testes |
+| 2 | `Source`, `bira-hardware-hal`, mocks | `Monitor::spawn` e `collect_once` aceitam qualquer `Source` |
+| 3 | Parsers do Linux em um módulo sem acesso ao sistema | |
+| 4 | `platform-linux`, `gpu-common`, `runtime` | `PciDevice` perdeu o campo `path`; os parsers do Linux saíram da API do core |
+| 5 | Um thread por coletor, prazos, `Limits`, `nvidia-smi` com prazo, sensor lento travado | Um coletor que atrasa passa a ser esperado só 100 ms, até voltar a responder |
+| 6 | ARM64 por `implementer` e `part`, nome pela árvore de dispositivos | A tabela de núcleos cobre os tipos comuns; os demais aparecem pelo código |
+
+**Regressões:** nenhuma encontrada. O relatório do notebook antes e depois tem os mesmos campos e dados estáticos.
+
+**Não testado:** hardware ARM64, AMD, NVIDIA e Intel `xe`; a janela não foi aberta para conferência visual; o caminho NVML não tem teste.
+
+**Pendente:** Sprints 7 a 11. Ficaram para a 7 as mensagens próprias de cada plataforma em `CollectError` e a variante para APIs nativas. A identificação inicial (`Source::open`) ainda não tem prazo: se travar, a janela fica carregando, mas fecha.
+
