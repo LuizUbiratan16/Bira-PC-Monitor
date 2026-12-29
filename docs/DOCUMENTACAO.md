@@ -118,7 +118,8 @@ Um ciclo espera cada coletor por até 3 s. Quem não responder fica como N/A, co
 | Bus | CPUID `0x16`, valor nominal |
 | Multiplicador | Clock do core mais rápido dividido pelo bus nominal |
 | Uso | Diferença entre duas leituras de `/proc/stat` |
-| Caches | `/sys/devices/system/cpu/cpu*/cache`, agrupando instâncias iguais |
+| Caches | `/sys/devices/system/cpu/cpu*/cache`, agrupando instâncias iguais. `groups` guarda quais threads dividem cada uma |
+| Tipo do core (P, E ou LP-E) | Linux: `/sys/devices/cpu_atom/cpus` e `cpu_lowpower/cpus`, ou `cpu_capacity` em ARM64. Windows: `EfficiencyClass`. Um core eficiente sem L3 conta como LP-E. Se todos forem iguais, fica vazio |
 
 ### Placa-mãe
 
@@ -184,7 +185,11 @@ A aba Relatório congela um snapshot ao ser aberta. A página, o PDF e o JSON us
 
 A interface usa egui com OpenGL e roda em X11 e Wayland. As peças comuns estão em `widgets.rs`, e cada aba tem um arquivo em `tabs/`.
 
-O layout se ajusta à janela, de 640×480 a telas grandes. O número de colunas sai da largura disponível (`columns_for`, `masonry`, `lead_and_two` e `pair`, em `widgets.rs`), e os gráficos e as linhas dos sensores crescem para ocupar a altura que sobra. Quando o conteúdo não cabe, a aba rola.
+As abas ficam em um menu lateral, com o intervalo, a pausa e as configurações embaixo. As cores dos dois temas estão em `theme.rs`: azul para os cores P ou iguais, verde para os E e âmbar para os LP-E. Um teste confere o contraste. A fonte é a do sistema (Segoe UI no Windows, Noto Sans ou DejaVu Sans no Linux); sem ela, vale a que vem no egui.
+
+O mapa do chip (`chip.rs`) é montado com os dados lidos: um cartão para cada processador ou L3, os cores por tipo e por L2 dividida, e cada cache embaixo dos cores que a usam. Em CPUs AMD com mais de um L3, a partir do Zen 3, cada cartão se chama CCD. A aba CPU mostra nele o uso ou o clock de cada thread, e a aba Caches mostra os tamanhos.
+
+O layout se ajusta à janela, de 640×480 a telas grandes. O número de colunas sai da largura disponível (`cards`, `masonry` e `columns_for`, em `widgets.rs`), e os gráficos, as barras e as linhas dos sensores crescem para ocupar a altura que sobra. Quando o conteúdo não cabe, a aba rola.
 
 O tema pode ser claro, escuro ou o do sistema. No Linux, a biblioteca de janelas não informa o tema, então `system_theme.rs` consulta o portal XDG com o `gdbus` e depois acompanha o sinal de mudança. Sem preferência definida no sistema, usa o claro; sem resposta do portal, usa o escuro.
 

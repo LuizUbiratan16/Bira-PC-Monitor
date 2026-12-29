@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use bira_core::{
     Metric,
-    cpu::{CacheInfo, CacheKind, LogicalCpu},
+    cpu::{CacheInfo, CacheKind, LogicalCpu, mark_core_kinds},
     t,
 };
 
@@ -44,16 +44,28 @@ impl Topology {
     /// Lê os registros `SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX`, de tamanho variável.
     pub fn parse(mut data: &[u8]) -> Self {
         let (mut cores, mut packages, mut caches) = (Vec::new(), Vec::new(), Vec::new());
+        let mut classes = Vec::new();
         while let (Some(kind), Some(size)) = (dword(data, 0), dword(data, 4)) {
             let Some(record) = data.get(..size as usize).filter(|r| r.len() >= 8) else { break };
             match kind {
-                CORE => cores.push(masks(record, 30, 32)),
+                CORE => {
+                    cores.push(masks(record, 30, 32));
+                    classes.push(record.get(9).copied().unwrap_or(0));
+                }
                 PACKAGE => packages.push(masks(record, 30, 32)),
-                CACHE => caches.extend(cache(record)),
+                CACHE => caches.extend(cache(record).map(|c| (c, masks(record, 38, 40)))),
                 _ => {}
             }
             data = &data[size as usize..];
         }
+
+        // O Windows dá a cada core uma classe de eficiência, maior nos cores de desempenho. No ARM pode
+        // haver mais de uma classe de desempenho, então ali só a menor conta como eficiente.
+        let (lowest, highest) = (classes.iter().min().copied(), classes.iter().max().copied());
+        let is_efficient = |class: u8| {
+            lowest != highest
+                && if cfg!(target_arch = "aarch64") { Some(class) == lowest } else { Some(class) != highest }
+        };
 
         let mut widths = BTreeMap::<u16, usize>::new();
         for (group, mask) in cores.iter().flatten() {
@@ -79,12 +91,30 @@ impl Topology {
                             .position(|p| p.iter().any(|(g, m)| g == group && m >> bit & 1 == 1))
                             .unwrap_or(0) as i64,
                         core: core as i64,
+                        kind: None,
                     }
                 }));
             }
         }
         cpus.sort_by_key(|c| c.cpu);
-        Self { cpus, cores: cores.len(), sockets: packages.len(), caches: merge(caches), offsets }
+        let numbered = caches.into_iter().map(|(mut cache, masks): (CacheInfo, Vec<Mask>)| {
+            let list: Vec<usize> = masks
+                .iter()
+                .filter_map(|(group, mask)| Some((offsets.get(usize::from(*group))?, mask)))
+                .flat_map(|(offset, mask)| {
+                    (0..64).filter(move |b| mask >> b & 1 == 1).map(move |b| offset + b)
+                })
+                .collect();
+            if !list.is_empty() {
+                cache.groups = vec![list];
+            }
+            cache
+        });
+        let caches = merge(numbered.collect());
+        let efficient =
+            cpus.iter().filter(|c| is_efficient(classes[c.core as usize])).map(|c| c.cpu).collect();
+        mark_core_kinds(&mut cpus, &caches, &efficient);
+        Self { cpus, cores: cores.len(), sockets: packages.len(), caches, offsets }
     }
 }
 
@@ -130,15 +160,23 @@ fn cache(r: &[u8]) -> Option<CacheInfo> {
         sets: Metric::from_option(ways.and_then(|w| size.checked_div(w * line)), &unknown),
         line_bytes: Metric::from_option((line > 0).then_some(line), unknown),
         shared_by: masks(r, 38, 40).iter().map(|(_, m)| m.count_ones() as usize).sum::<usize>().max(1),
+        groups: Vec::new(),
     })
 }
 
 /// Junta as iguais. Em CPUs híbridas, P-cores e E-cores geram linhas separadas.
 fn merge(all: Vec<CacheInfo>) -> Vec<CacheInfo> {
     let mut caches: Vec<CacheInfo> = Vec::new();
-    for cache in all {
-        match caches.iter_mut().find(|c| CacheInfo { instances: 1, ..(*c).clone() } == cache) {
-            Some(same) => same.instances += 1,
+    for mut cache in all {
+        let same = |c: &&mut CacheInfo| {
+            CacheInfo { instances: 1, groups: Vec::new(), ..(**c).clone() }
+                == CacheInfo { groups: Vec::new(), ..cache.clone() }
+        };
+        match caches.iter_mut().find(same) {
+            Some(same) => {
+                same.instances += 1;
+                same.groups.append(&mut cache.groups);
+            }
             None => caches.push(cache),
         }
     }
@@ -255,8 +293,31 @@ mod tests {
         let summary: Vec<_> =
             t.caches.iter().map(|c| (c.level, c.size_kib, c.instances, c.shared_by)).collect();
         assert_eq!(summary, [(1, 48, 1, 2), (1, 32, 2, 1), (2, 2048, 2, 2), (3, 12288, 1, 4)]);
+        assert_eq!(t.caches[2].groups, [vec![0, 1], vec![2, 3]]);
+        assert!(t.cpus.iter().all(|c| c.kind.is_none()), "as classes são iguais");
         assert_eq!(t.caches[0].sets.value, Some(64));
         assert!(!t.caches[3].ways.is_available() && !t.caches[3].sets.is_available());
+    }
+
+    #[cfg(not(target_arch = "aarch64"))]
+    #[test]
+    fn efficiency_class_and_l3_separate_the_core_types() {
+        use bira_core::cpu::CoreKind::{Efficiency, LowPower, Performance};
+        let core = |class: u8, mask| {
+            let mut r = processor(CORE, 0, mask);
+            r[9] = class;
+            r
+        };
+        let data = [
+            core(1, 0b0011),
+            core(0, 0b0100),
+            core(0, 0b1000),
+            cache(3, 12, 12288, 0, 0b0111),
+            processor(PACKAGE, 0, 0b1111),
+        ]
+        .concat();
+        let kinds: Vec<_> = Topology::parse(&data).cpus.iter().map(|c| c.kind.unwrap()).collect();
+        assert_eq!(kinds, [Performance, Performance, Efficiency, LowPower]);
     }
 
     #[test]

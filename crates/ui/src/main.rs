@@ -1,4 +1,5 @@
 mod app;
+mod chip;
 mod export;
 mod help;
 mod screenshots;
@@ -6,6 +7,7 @@ mod settings;
 #[cfg(target_os = "linux")]
 mod system_theme;
 mod tabs;
+mod theme;
 mod widgets;
 
 use std::{path::PathBuf, time::Duration};
@@ -90,7 +92,7 @@ fn main() -> Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_title("Bira PC Monitor")
             .with_app_id("bira-pc-monitor")
-            .with_inner_size([860.0, 680.0])
+            .with_inner_size([1240.0, 800.0])
             .with_min_inner_size([640.0, 480.0]),
         ..Default::default()
     };

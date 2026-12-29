@@ -42,6 +42,36 @@ pub struct LogicalCpu {
     pub cpu: usize,
     pub package: i64,
     pub core: i64,
+    /// `None` se todos os cores forem iguais ou se o sistema não souber diferenciá-los.
+    pub kind: Option<CoreKind>,
+}
+
+/// Tipo do core em processadores híbridos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+pub enum CoreKind {
+    Performance,
+    Efficiency,
+    /// Core eficiente fora do alcance da L3, como os LP-E da Intel.
+    LowPower,
+}
+
+/// Classifica os cores a partir das CPUs que o sistema aponta como eficientes.
+pub fn mark_core_kinds(topology: &mut [LogicalCpu], caches: &[CacheInfo], efficient: &BTreeSet<usize>) {
+    let count = topology.iter().filter(|c| efficient.contains(&c.cpu)).count();
+    if count == 0 || count == topology.len() {
+        return;
+    }
+    let with_l3: BTreeSet<usize> =
+        caches.iter().filter(|c| c.level == 3).flat_map(|c| c.groups.iter().flatten().copied()).collect();
+    for c in topology {
+        c.kind = Some(if !efficient.contains(&c.cpu) {
+            CoreKind::Performance
+        } else if with_l3.is_empty() || with_l3.contains(&c.cpu) {
+            CoreKind::Efficiency
+        } else {
+            CoreKind::LowPower
+        });
+    }
 }
 
 /// Um tipo de cache, com quantas instâncias existem no processador.
@@ -56,6 +86,8 @@ pub struct CacheInfo {
     pub line_bytes: Metric<u32>,
     /// CPUs lógicas que dividem cada instância.
     pub shared_by: usize,
+    /// As CPUs lógicas de cada instância. Pode faltar se o sistema não informar.
+    pub groups: Vec<Vec<usize>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -186,15 +218,54 @@ impl CpuLive {
 
 /// Resumo no formato do CPU-Z: `2 × 48 KiB, 12-way`.
 pub fn cache_summary(cache: &CacheInfo) -> String {
-    let size = if cache.size_kib >= 1024 {
-        format!("{} MiB", trim_float(cache.size_kib as f64 / 1024.0))
-    } else {
-        format!("{} KiB", cache.size_kib)
-    };
+    let size = cache_size(cache.size_kib);
     let ways = cache.ways.value.map_or(String::new(), |w| format!(", {w}-way"));
     if cache.instances > 1 { format!("{} × {size}{ways}", cache.instances) } else { format!("{size}{ways}") }
 }
 
+/// Tamanho de uma cache: `48 KiB`, `1,25 MiB`.
+pub fn cache_size(kib: u64) -> String {
+    if kib >= 1024 { format!("{} MiB", trim_float(kib as f64 / 1024.0)) } else { format!("{kib} KiB") }
+}
+
 fn trim_float(v: f64) -> String {
     number(v, 2).trim_end_matches('0').trim_end_matches(['.', ',']).to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn core_kinds_need_two_types_and_the_l3() {
+        let l3 = CacheInfo {
+            level: 3,
+            kind: CacheKind::Unified,
+            size_kib: 12288,
+            instances: 1,
+            ways: Metric::ok(12),
+            sets: Metric::ok(16384),
+            line_bytes: Metric::ok(64),
+            shared_by: 2,
+            groups: vec![vec![0, 1]],
+        };
+        let kinds = |efficient: &[usize]| {
+            let mut cpus: Vec<_> =
+                (0..3).map(|n| LogicalCpu { cpu: n, package: 0, core: n as i64, kind: None }).collect();
+            mark_core_kinds(&mut cpus, std::slice::from_ref(&l3), &efficient.iter().copied().collect());
+            cpus.iter().map(|c| c.kind).collect::<Vec<_>>()
+        };
+        use CoreKind::{Efficiency, LowPower, Performance};
+        assert_eq!(kinds(&[1, 2]), [Some(Performance), Some(Efficiency), Some(LowPower)]);
+        assert_eq!(kinds(&[]), [None; 3]);
+        assert_eq!(kinds(&[0, 1, 2]), [None; 3]);
+    }
+
+    #[test]
+    fn cache_sizes() {
+        assert_eq!(
+            (cache_size(48), cache_size(1280), cache_size(2048)),
+            ("48 KiB".into(), "1,25 MiB".into(), "2 MiB".into())
+        );
+    }
 }
