@@ -2,7 +2,7 @@
 
 use bira_core::{
     CollectError, Metric, Result,
-    board::{BoardInfo, chassis_name, filled},
+    board::{BoardDevice, BoardInfo, DeviceKind, chassis_name, filled},
     i18n::Text,
     pci::{PciDevice, PciIds},
     t,
@@ -66,5 +66,47 @@ pub fn read_info(root: &SysRoot, devices: &[PciDevice], ids: &PciIds) -> BoardIn
         chassis: dmi(root, "chassis_type").map(|c| chassis_name(&c)),
         host_bridge: bridge(0x0600, t!("nenhuma host bridge no barramento PCI")),
         chipset: bridge(0x0601, t!("nenhuma ponte ISA/LPC/eSPI no barramento PCI")),
+        tpm: Metric::from_option(
+            read(&root.path("/sys/class/tpm/tpm0/tpm_version_major")).ok().map(|major| {
+                match major.as_str() {
+                    "1" => "TPM 1.2".to_owned(),
+                    major => format!("TPM {major}.0"),
+                }
+            }),
+            t!("nenhum TPM encontrado"),
+        ),
+        devices: onboard(root, devices, ids),
+        // Só o SMBIOS os descreve, e a tabela é restrita ao root.
+        slots: Vec::new(),
+        ports: Vec::new(),
     }
+}
+
+/// O que está no barramento PCI. Bluetooth e adaptadores USB ainda não são listados no Linux.
+fn onboard(root: &SysRoot, devices: &[PciDevice], ids: &PciIds) -> Vec<BoardDevice> {
+    let mut found: Vec<BoardDevice> = devices
+        .iter()
+        .filter_map(|d| {
+            let id = format!("{:04X}:{:04X}", d.vendor, d.device);
+            let name = [ids.vendor(d.vendor), ids.device(d.vendor, d.device)];
+            let name = name.into_iter().flatten().collect::<Vec<_>>().join(" ");
+            Some(BoardDevice {
+                kind: DeviceKind::from_pci_class(d.class)?,
+                name: if name.is_empty() { id.clone() } else { name },
+                detail: None,
+                bus: "PCI",
+                id,
+                driver: Metric::from_option(d.driver.clone(), t!("nenhum driver carregado")),
+                driver_version: match &d.driver {
+                    Some(name) => match read(&root.path(&format!("/sys/module/{name}/version"))) {
+                        Ok(version) => Metric::ok(version),
+                        Err(_) => Metric::na(t!("driver que acompanha o kernel, sem versão própria")),
+                    },
+                    None => Metric::na(t!("nenhum driver carregado")),
+                },
+            })
+        })
+        .collect();
+    found.sort_by_key(|d| d.kind);
+    found
 }

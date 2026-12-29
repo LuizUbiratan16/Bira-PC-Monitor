@@ -207,6 +207,18 @@ fn board(s: &Snapshot) -> Section {
     {
         d.metric_text(label, value);
     }
+    d.metric_text("TPM", &b.tpm);
+    for x in &b.devices {
+        let version = x.driver_version.value.as_ref().map(|v| t!("driver {0}", v).to_string());
+        let parts = [Some(x.name.clone()), x.detail.clone(), Some(format!("{} {}", x.bus, x.id)), version];
+        d.text(&x.kind.label().to_string(), parts.into_iter().flatten().collect::<Vec<_>>().join(", "));
+    }
+    for x in &b.slots {
+        d.text(&t!("Slot {0}", &x.name).to_string(), x.summary());
+    }
+    if !b.ports.is_empty() {
+        d.text(tr("Portas externas"), b.ports.join(", "));
+    }
     d
 }
 

@@ -123,7 +123,20 @@ Um ciclo espera cada coletor por até 3 s. Quem não responder fica como N/A, co
 
 ### Placa-mãe
 
-Fabricante, modelo, BIOS e gabinete vêm de `/sys/class/dmi/id`. Textos de fábrica como "To be filled by O.E.M." são tratados como não preenchidos. O Secure Boot vem da variável EFI, e o chipset e a host bridge vêm da classe PCI, com nomes do `pci.ids`.
+Fabricante, modelo, BIOS e gabinete vêm de `/sys/class/dmi/id`. Textos de fábrica como "To be filled by O.E.M." são tratados como não preenchidos. O Secure Boot vem da variável EFI, e o chipset e a host bridge vêm da classe PCI, com nomes do `pci.ids`. No Windows, tudo isso vem da tabela SMBIOS e do gerenciador de configuração.
+
+Os dispositivos da placa vêm destas fontes:
+
+| Dado | Windows | Linux |
+|---|---|---|
+| Wi-Fi, Ethernet, USB, armazenamento, NPU | Gerenciador de configuração e registro do driver | Classe PCI e `pci.ids` |
+| Padrão do Wi-Fi | `WlanGetInterfaceCapability` | Não lido |
+| Bluetooth e versão | Rádio USB e o código LMP que o driver registra | Não lido |
+| Codec de áudio | Barramentos `HDAUDIO` e `INTELAUDIO` | Só o controlador PCI |
+| TPM | SMBIOS tipo 43 ou o driver | `/sys/class/tpm` |
+| Slots e portas externas | SMBIOS tipos 9 e 8 | Não lidos, porque a tabela é restrita ao root |
+
+Slots e portas são os que o fabricante descreveu no firmware, e alguns descrevem mal. Bluetooth fora do USB, como em notebooks ARM, não é listado. Endereços MAC e nomes de redes não são lidos.
 
 ### Memória
 

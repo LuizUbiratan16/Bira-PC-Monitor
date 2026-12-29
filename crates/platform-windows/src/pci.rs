@@ -7,13 +7,15 @@ use bira_hardware_hal::PciProvider;
 use windows_sys::Win32::{
     Devices::{
         DeviceAndDriverInstallation::{
-            CM_DRP_ADDRESS, CM_DRP_BUSNUMBER, CM_DRP_DEVICE_POWER_DATA, CM_DRP_DEVICEDESC, CM_DRP_DRIVER,
-            CM_DRP_HARDWAREID, CM_DRP_SERVICE, CM_GETIDLIST_FILTER_ENUMERATOR, CM_GETIDLIST_FILTER_PRESENT,
-            CM_Get_DevNode_PropertyW, CM_Get_DevNode_Registry_PropertyW, CM_Get_Device_ID_List_SizeW,
-            CM_Get_Device_ID_ListW, CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW, CONFIGRET, CR_SUCCESS,
+            CM_DRP_ADDRESS, CM_DRP_BUSNUMBER, CM_DRP_CLASS, CM_DRP_DEVICE_POWER_DATA, CM_DRP_DEVICEDESC,
+            CM_DRP_DRIVER, CM_DRP_FRIENDLYNAME, CM_DRP_HARDWAREID, CM_DRP_SERVICE,
+            CM_GETIDLIST_FILTER_ENUMERATOR, CM_GETIDLIST_FILTER_PRESENT, CM_Get_DevNode_PropertyW,
+            CM_Get_DevNode_Registry_PropertyW, CM_Get_Device_ID_List_SizeW, CM_Get_Device_ID_ListW,
+            CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW, CONFIGRET, CR_SUCCESS,
         },
-        Properties::DEVPROP_TYPE_UINT32,
+        Properties::{DEVPROP_TYPE_BYTE, DEVPROP_TYPE_UINT32},
     },
+    Foundation::DEVPROPKEY,
     NetworkManagement::WiFi::{
         DEVPKEY_PciDevice_CurrentLinkSpeed, DEVPKEY_PciDevice_CurrentLinkWidth,
         DEVPKEY_PciDevice_MaxLinkSpeed, DEVPKEY_PciDevice_MaxLinkWidth,
@@ -23,7 +25,7 @@ use windows_sys::Win32::{
 
 use crate::{
     parse::parse_hardware_ids,
-    win::{PCI_ENUMERATOR, narrow, narrow_list, wide},
+    win::{narrow, narrow_list, wide},
 };
 
 pub struct WindowsPci;
@@ -46,7 +48,7 @@ pub struct Entry {
     pub device: PciDevice,
     /// Nome que o driver lhe deu.
     pub name: Option<String>,
-    node: u32,
+    pub node: Node,
 }
 
 /// Velocidade e largura do link PCIe: a que está em uso ou a maior possível.
@@ -63,26 +65,13 @@ impl Entry {
             Link::Current => (&DEVPKEY_PciDevice_CurrentLinkSpeed, &DEVPKEY_PciDevice_CurrentLinkWidth),
             Link::Max => (&DEVPKEY_PciDevice_MaxLinkSpeed, &DEVPKEY_PciDevice_MaxLinkWidth),
         };
-        let read = |key| {
-            let (mut kind, mut value, mut size) = (0, 0_u32, 4);
-            // SAFETY: o buffer é um `u32`, com o tamanho em `size`.
-            let code = unsafe {
-                CM_Get_DevNode_PropertyW(self.node, key, &mut kind, (&raw mut value).cast(), &mut size, 0)
-            };
-            (code == CR_SUCCESS && kind == DEVPROP_TYPE_UINT32).then_some(value)
-        };
-        read(speed).zip(read(width))
-    }
-
-    /// Chave do driver abaixo de `Control\\Class`, como `{4d36e968-…}\\0000`.
-    pub fn driver_key(&self) -> Option<String> {
-        property(self.node, CM_DRP_DRIVER).map(|s| narrow(&s))
+        self.node.number(speed).zip(self.node.number(width))
     }
 
     /// Se o dispositivo está em D3, desligado para economizar energia.
     pub fn is_suspended(&self) -> bool {
         // `CM_POWER_DATA`: o tamanho e depois o estado atual, ambos de 32 bits.
-        property(self.node, CM_DRP_DEVICE_POWER_DATA).and_then(|data| data.get(2).copied())
+        property(self.node.0, CM_DRP_DEVICE_POWER_DATA).and_then(|data| data.get(2).copied())
             == Some(PowerDeviceD3 as u16)
     }
 }
@@ -93,25 +82,78 @@ pub fn address(bus: u32, device: u32, function: u32) -> String {
 }
 
 pub fn enumerate() -> Result<Vec<Entry>> {
+    Ok(present("PCI")?.iter().filter_map(|id| read(id)).collect())
+}
+
+/// Ids dos dispositivos presentes de um enumerador, como `PCI` ou `USB`.
+pub fn present(enumerator: &str) -> Result<Vec<String>> {
     const FLAGS: u32 = CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT;
+    let filter = wide(enumerator);
     let mut length = 0;
-    // SAFETY: o filtro é um texto estático com NUL.
-    let code = unsafe { CM_Get_Device_ID_List_SizeW(&mut length, PCI_ENUMERATOR, FLAGS) };
+    // SAFETY: o filtro termina em NUL.
+    let code = unsafe { CM_Get_Device_ID_List_SizeW(&mut length, filter.as_ptr(), FLAGS) };
     check("CM_Get_Device_ID_List_SizeW", code)?;
     let mut ids = vec![0_u16; length as usize];
     // SAFETY: o buffer tem `length` caracteres.
-    let code = unsafe { CM_Get_Device_ID_ListW(PCI_ENUMERATOR, ids.as_mut_ptr(), length, FLAGS) };
+    let code = unsafe { CM_Get_Device_ID_ListW(filter.as_ptr(), ids.as_mut_ptr(), length, FLAGS) };
     check("CM_Get_Device_ID_ListW", code)?;
-    Ok(narrow_list(&ids).iter().filter_map(|id| read(id)).collect())
+    Ok(narrow_list(&ids))
+}
+
+/// Um dispositivo no gerenciador de configuração.
+#[derive(Clone, Copy)]
+pub struct Node(u32);
+
+impl Node {
+    pub fn locate(id: &str) -> Option<Self> {
+        let mut node = 0;
+        // SAFETY: o id termina em NUL.
+        let code = unsafe { CM_Locate_DevNodeW(&mut node, wide(id).as_ptr(), CM_LOCATE_DEVNODE_NORMAL) };
+        (code == CR_SUCCESS).then_some(Self(node))
+    }
+
+    fn text(self, which: u32) -> Option<String> {
+        property(self.0, which).map(|s| narrow(&s)).filter(|s| !s.is_empty())
+    }
+
+    /// Classe de instalação, como `Net`. Não é traduzida.
+    pub fn class(self) -> Option<String> {
+        self.text(CM_DRP_CLASS)
+    }
+
+    pub fn name(self) -> Option<String> {
+        self.text(CM_DRP_DEVICEDESC)
+    }
+
+    /// Nome mais específico que alguns dispositivos registram, como o modelo do controlador USB.
+    pub fn friendly_name(self) -> Option<String> {
+        self.text(CM_DRP_FRIENDLYNAME).or_else(|| self.name())
+    }
+
+    pub fn service(self) -> Option<String> {
+        self.text(CM_DRP_SERVICE)
+    }
+
+    /// Chave do driver no registro, em `HKEY_LOCAL_MACHINE`.
+    pub fn driver_key(self) -> Option<String> {
+        self.text(CM_DRP_DRIVER).map(|key| format!(r"SYSTEM\CurrentControlSet\Control\Class\{key}"))
+    }
+
+    /// Propriedade numérica; `None` se faltar ou tiver outro tipo.
+    pub fn number(self, key: &DEVPROPKEY) -> Option<u32> {
+        let (mut kind, mut value, mut size) = (0, 0_u32, 4);
+        // SAFETY: o buffer é um `u32`, com o tamanho em `size`.
+        let code = unsafe {
+            CM_Get_DevNode_PropertyW(self.0, key, &mut kind, (&raw mut value).cast(), &mut size, 0)
+        };
+        let number = kind == DEVPROP_TYPE_UINT32 || kind == DEVPROP_TYPE_BYTE;
+        (code == CR_SUCCESS && number).then_some(value)
+    }
 }
 
 fn read(id: &str) -> Option<Entry> {
-    let mut node = 0;
-    // SAFETY: o id termina em NUL.
-    let code = unsafe { CM_Locate_DevNodeW(&mut node, wide(id).as_ptr(), CM_LOCATE_DEVNODE_NORMAL) };
-    if code != CR_SUCCESS {
-        return None;
-    }
+    let entry = Node::locate(id)?;
+    let node = entry.0;
     let ids = parse_hardware_ids(&narrow_list(&property(node, CM_DRP_HARDWAREID)?))?;
     let number = |which| {
         let words = property(node, which)?;
@@ -128,9 +170,9 @@ fn read(id: &str) -> Option<Entry> {
         subsystem_vendor: ids.subsystem.map(|s| s.0),
         subsystem_device: ids.subsystem.map(|s| s.1),
         revision: ids.revision,
-        driver: property(node, CM_DRP_SERVICE).map(|s| narrow(&s)),
+        driver: entry.service(),
     };
-    Some(Entry { device, name: property(node, CM_DRP_DEVICEDESC).map(|s| narrow(&s)), node })
+    Some(Entry { device, name: entry.name(), node: entry })
 }
 
 fn property(node: u32, which: u32) -> Option<Vec<u16>> {

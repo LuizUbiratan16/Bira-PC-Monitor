@@ -3,16 +3,13 @@
 use std::{io, path::Path, ptr::null_mut};
 
 use bira_core::{CollectError, Result};
-use windows_sys::{
-    Win32::{
-        Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS},
-        Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME},
-        System::Registry::{
-            HKEY_LOCAL_MACHINE, REG_ROUTINE_FLAGS, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
-            RegGetValueW,
-        },
+use windows_sys::Win32::{
+    Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS},
+    Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME},
+    System::Registry::{
+        HKEY_LOCAL_MACHINE, REG_ROUTINE_FLAGS, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+        RegGetValueW,
     },
-    core::w,
 };
 
 /// Texto UTF-16 com o NUL final.
@@ -141,6 +138,3 @@ pub fn power_plan() -> Result<String> {
     };
     if code == ERROR_SUCCESS { Ok(narrow(&name)) } else { Err(error("PowerReadFriendlyName", code)) }
 }
-
-/// Filtro do Gerenciador de Dispositivos para o barramento PCI.
-pub const PCI_ENUMERATOR: windows_sys::core::PCWSTR = w!("PCI");

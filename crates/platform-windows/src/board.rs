@@ -7,6 +7,7 @@ use windows_sys::Win32::System::SystemInformation::{
 };
 
 use crate::{
+    devices,
     parse::smbios_table,
     pci,
     win::{last_error, registry_dword},
@@ -64,8 +65,8 @@ impl FirmwareProvider for WindowsFirmware {
             Err(e) => (board.boot_mode, board.secure_boot) = (Metric::na(&e), Metric::na(&e)),
         }
         // O Windows não traz o pci.ids; o nome é o que o driver do dispositivo registrou.
-        let devices = pci::enumerate();
-        let bridge = |class: u32, reason: Text| match &devices {
+        let entries = pci::enumerate();
+        let bridge = |class: u32, reason: Text| match &entries {
             Ok(list) => Metric::from_option(
                 list.iter().find(|e| e.device.class >> 8 == class).map(|e| {
                     let (d, name) = (&e.device, e.name.as_deref().unwrap_or_default());
@@ -77,6 +78,10 @@ impl FirmwareProvider for WindowsFirmware {
         };
         board.host_bridge = bridge(0x0600, t!("nenhuma host bridge no barramento PCI"));
         board.chipset = bridge(0x0601, t!("nenhuma ponte ISA/LPC/eSPI no barramento PCI"));
+        board.devices = devices::onboard(entries.as_deref().unwrap_or_default());
+        if !board.tpm.is_available() {
+            board.tpm = Metric::from_option(devices::tpm(), t!("nenhum TPM encontrado"));
+        }
         board
     }
 }

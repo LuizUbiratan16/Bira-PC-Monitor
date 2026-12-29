@@ -10,7 +10,7 @@ A [documentação detalhada](docs/DOCUMENTACAO.md) explica o que foi feito, como
 |---|---|
 | CPU | Identificação, codinome, TDP e limites, clocks, multiplicador, instruções, gráfico de uso e clock por thread |
 | Caches | L1d, L1i, L2 e L3 com tamanho, associatividade, conjuntos, linha e compartilhamento |
-| Placa-mãe | Placa, BIOS/UEFI, chipset, host bridge, Secure Boot |
+| Placa-mãe | Placa, BIOS/UEFI, chipset, host bridge, Secure Boot, TPM, Wi-Fi, Bluetooth, Ethernet, áudio, USB, armazenamento, NPU, slots e portas |
 | Memória | Tipo, capacidade, canais, slots, velocidade, uso em tempo real |
 | SPD | Módulo, fabricante, CRC e tabela de timings JEDEC (DDR3, DDR4 e DDR5) |
 | Gráficos | Seletor de GPU, PCI, driver, VBIOS, APIs, VRAM, clocks, temperatura, ventoinha, potência, uso |
@@ -109,7 +109,7 @@ z /sys/class/powercap/intel-rapl:*/energy_uj 0440 root wheel -
 
 O kernel fechou esse contador por causa do ataque [PLATYPUS](https://platypusattack.com/), que o usa para inferir dados de outros processos. Só libere em uma máquina em que você confia nos usuários do grupo.
 
-Números de série e UUIDs nunca são guardados, mostrados ou exportados.
+Números de série, UUIDs e endereços MAC nunca são guardados, mostrados ou exportados.
 
 ## Arquitetura
 
@@ -186,6 +186,7 @@ O CI (`.github/workflows/ci.yml`) roda `fmt`, `clippy`, os testes com e sem feat
 - Em ARM, o kernel informa o tipo dos núcleos, não o nome do chip.
 - O bus é o valor nominal do CPUID, não uma medição. CPUs AMD não o informam.
 - Alguns sensores ACPI são valores fixos do firmware. O Bira PC Monitor mostra o que o firmware responde.
+- No Linux, a aba Placa-mãe lista só dispositivos PCI: Bluetooth, adaptadores USB, slots e portas ainda não aparecem.
 - No Windows, fora da GPU, temperaturas, tensões, ventoinhas, potência, TDP e SPD exigem um driver de kernel, que o programa não instala.
 - No Windows, a potência das GPUs AMD em watts não é lida, e GPUs integradas da Intel não informam a temperatura ao driver.
 - No Windows com Hyper-V ligado, comum por causa da segurança baseada em virtualização, o CPUID não informa o bus nem o clock máximo, que passam a vir do SMBIOS, e VT-x pode sumir da lista de instruções.

@@ -39,6 +39,12 @@ fn real_machine_answers_without_administrator() {
     assert_eq!(s.info.memory.usable_mib.value, Some(total as u64));
     assert!(s.sensor("cpu.0.load").is_some() && s.sensor("mem.used").is_some());
 
+    let board = &s.info.board;
+    assert!(board.tpm.value.is_some() || board.tpm.note.is_some());
+    for device in &board.devices {
+        assert!(!device.name.is_empty() && device.id.len() == 9, "{device:?}");
+    }
+
     // A versão completa, com o número da compilação.
     assert!(s.info.kernel.split('.').count() >= 3, "{}", s.info.kernel);
 }

@@ -273,8 +273,35 @@ pub fn pcie_link(speed: u32, width: u32) -> Option<String> {
     (1..=32).contains(&width).then(|| format!("x{width} @ {rate} GT/s"))
 }
 
+/// Os quatro dígitos hexadecimais depois de `prefix` em um id de dispositivo.
+pub fn hex_after(id: &str, prefix: &str) -> Option<u32> {
+    let id = id.to_ascii_uppercase();
+    let at = id.find(prefix)? + prefix.len();
+    u32::from_str_radix(id.get(at..at + 4)?, 16).ok()
+}
+
+/// O padrão mais novo entre os tipos `DOT11_PHY_TYPE` que o adaptador aceita.
+pub fn wifi_standard(phys: &[i32]) -> Option<&'static str> {
+    match phys.iter().max()? {
+        11 => Some("Wi-Fi 7 (802.11be)"),
+        10 => Some("Wi-Fi 6 (802.11ax)"),
+        8 => Some("Wi-Fi 5 (802.11ac)"),
+        7 => Some("Wi-Fi 4 (802.11n)"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn device_ids_and_wifi_standards() {
+        assert_eq!(hex_after(r"USB\VID_8087&PID_0033\5&290E2439", "PID_"), Some(0x0033));
+        assert_eq!(hex_after(r"INTELAUDIO\FUNC_01&VEN_10EC&DEV_0236", "VEN_"), Some(0x10EC));
+        assert_eq!((hex_after("ACPI", "VEN_"), hex_after("VEN_1", "VEN_")), (None, None));
+        assert_eq!(wifi_standard(&[5, 6, 7, 4, 8, 10]), Some("Wi-Fi 6 (802.11ax)"));
+        assert_eq!((wifi_standard(&[]), wifi_standard(&[4])), (None, None));
+    }
+
     use super::*;
 
     fn affinity(group: u16, mask: usize) -> Vec<u8> {

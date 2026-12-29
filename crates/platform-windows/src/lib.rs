@@ -12,6 +12,8 @@ mod cpu;
 #[cfg(windows)]
 mod cpuid;
 #[cfg(windows)]
+mod devices;
+#[cfg(windows)]
 mod gpu;
 #[cfg(windows)]
 mod igcl;
@@ -25,6 +27,8 @@ mod pci;
 mod pdh;
 #[cfg(windows)]
 mod win;
+#[cfg(windows)]
+mod wlan;
 
 #[cfg(windows)]
 pub use host::{Host, backend};

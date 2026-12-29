@@ -238,8 +238,8 @@ fn identify(entry: &Entry) -> GpuInfo {
     let dev = &entry.device;
     let id = format!("{:04X}:{:04X}", dev.vendor, dev.device);
     let registry = |value: &str| {
-        let key = entry.driver_key().ok_or_else(|| t!("nenhum driver carregado"))?;
-        registry_text(&format!(r"SYSTEM\CurrentControlSet\Control\Class\{key}"), value).map_err(Text::from)
+        let key = entry.node.driver_key().ok_or_else(|| t!("nenhum driver carregado"))?;
+        registry_text(&key, value).map_err(Text::from)
     };
     let from_registry = |value: &str| match registry(value) {
         Ok(text) => Metric::ok(text),

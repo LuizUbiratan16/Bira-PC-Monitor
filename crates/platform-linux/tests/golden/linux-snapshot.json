@@ -659,6 +659,7 @@
       "chipset": {
         "value": "Intel Corporation Tiger Lake-LP LPC Controller [8086:a082]"
       },
+      "devices": [],
       "ec_release": {
         "note": "o fabricante não preencheu ec_firmware_release no SMBIOS",
         "value": null
@@ -669,17 +670,23 @@
       "model": {
         "value": "881D"
       },
+      "ports": [],
       "revision": {
         "value": "50.34"
       },
       "secure_boot": {
         "value": "Ativado"
       },
+      "slots": [],
       "system_name": {
         "value": "HP 250 G8 Notebook PC"
       },
       "system_vendor": {
         "value": "HP"
+      },
+      "tpm": {
+        "note": "nenhum TPM encontrado",
+        "value": null
       },
       "vendor": {
         "value": "HP"

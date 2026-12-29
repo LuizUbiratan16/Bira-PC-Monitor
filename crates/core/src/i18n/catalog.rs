@@ -326,6 +326,25 @@ pub const ENTRIES: &[[&str; 4]] = &[
     ["CRC inválido", "invalid CRC", "CRC invalide", "CRC ungültig"],
     ["Perfil JEDEC", "JEDEC profile", "Profil JEDEC", "JEDEC-Profil"],
 
+    // Dispositivos da placa
+    ["Áudio", "Audio", "Audio", "Audio"],
+    ["Controlador USB", "USB controller", "Contrôleur USB", "USB-Controller"],
+    ["Controlador de armazenamento", "Storage controller", "Contrôleur de stockage", "Speichercontroller"],
+    ["em uso", "in use", "utilisé", "belegt"],
+    ["livre", "free", "libre", "frei"],
+    ["nenhum TPM encontrado", "no TPM found", "aucun TPM trouvé", "kein TPM gefunden"],
+    ["driver {0}", "driver {0}", "pilote {0}", "Treiber {0}"],
+    ["Slot {0}", "Slot {0}", "Slot {0}", "Slot {0}"],
+    ["Portas externas", "External ports", "Ports externes", "Externe Anschlüsse"],
+    ["Rede e Bluetooth", "Network and Bluetooth", "Réseau et Bluetooth", "Netzwerk und Bluetooth"],
+    ["Áudio e controladores", "Audio and controllers", "Audio et contrôleurs", "Audio und Controller"],
+    ["Slots e portas", "Slots and ports", "Slots et ports", "Slots und Anschlüsse"],
+    ["Segundo o firmware da placa", "According to the board firmware", "Selon le firmware de la carte", "Laut Firmware des Mainboards"],
+
+    ["Armazenamento", "Storage", "Stockage", "Speicher"],
+    ["Padrão", "Standard", "Norme", "Standard"],
+    ["Passe o mouse no nome para ver o driver", "Hover over a name to see its driver", "Survolez un nom pour voir son pilote", "Mit der Maus über einen Namen fahren, um den Treiber zu sehen"],
+
     // GPU no Windows
     ["engine mais ocupada, somando todos os programas", "busiest engine, adding up all programs", "moteur le plus occupé, tous programmes confondus", "am stärksten ausgelastete Engine, alle Programme zusammen"],
     ["só o núcleo gráfico, medido pelo driver da Intel", "graphics core only, measured by the Intel driver", "cœur graphique seul, mesuré par le pilote Intel", "nur der Grafikkern, vom Intel-Treiber gemessen"],
