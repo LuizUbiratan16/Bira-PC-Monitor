@@ -6,15 +6,26 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+default = ["nvidia", "vulkan"]
+nvidia = ["bira-gpu-common/nvidia"]
+vulkan = ["bira-gpu-common/vulkan"]
+
 [dependencies]
 bira-core.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+bira-gpu-common.workspace = true
 bira-hardware-hal.workspace = true
 windows-sys = { workspace = true, features = [
+    "Wdk_Graphics_Direct3D",
     "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
     "Win32_Foundation",
     "Win32_Globalization",
+    "Win32_Graphics_Gdi",
+    "Win32_NetworkManagement_WiFi",
+    "Win32_System_LibraryLoader",
     "Win32_System_Performance",
     "Win32_System_Power",
     "Win32_System_ProcessStatus",

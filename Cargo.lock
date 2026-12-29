@@ -195,6 +195,7 @@ name = "bira-platform-windows"
 version = "0.1.0"
 dependencies = [
  "bira-core",
+ "bira-gpu-common",
  "bira-hardware-hal",
  "raw-cpuid",
  "windows-sys 0.61.2",

@@ -138,7 +138,7 @@ O botão **Autorizar leitura única** executa `pkexec /usr/bin/cat` nessa tabela
 
 ## 5. GPUs
 
-Toda GPU no barramento PCI (classe `0x03`) é listada. O backend depende do driver:
+Toda GPU no barramento PCI (classe `0x03`) é listada. No Linux, o backend depende do driver:
 
 | Driver | Fonte das métricas |
 |---|---|
@@ -147,11 +147,25 @@ Toda GPU no barramento PCI (classe `0x03`) é listada. O backend depende do driv
 | `nvidia` | NVML; se não carregar, `nvidia-smi` |
 | Outros | Só PCI e hwmon |
 
-- **Uso na Intel:** soma o tempo ocupado dos processos do seu usuário e mostra a engine mais ocupada. Processos de outros usuários exigem root.
-- **Clock de 0 MHz na Intel:** é real; significa que o núcleo estava desligado por ociosidade (RC6).
+- **Uso na Intel (Linux):** soma o tempo ocupado dos processos do seu usuário e mostra a engine mais ocupada. Processos de outros usuários exigem root.
+- **Clock de 0 MHz na Intel (Linux):** é real; significa que o núcleo estava desligado por ociosidade (RC6).
 - **Vulkan:** fornece o nome comercial, a versão da API e, em placas dedicadas, a VRAM.
 - **CUDA, ROCm e OpenCL:** detectados pelas bibliotecas e arquivos instalados.
 - **GPU suspensa:** não é lida, porque a leitura a acordaria.
+
+No Windows, duas fontes se completam, sem administrador:
+
+| Fonte | O que fornece |
+|---|---|
+| Contadores do kernel (WDDM, pelas funções `D3DKMT*`), para qualquer fabricante | Uso, VRAM e memória compartilhada; se o driver informar, também clocks, temperatura e ventoinha |
+| Intel: IGCL, a `ControlLib.dll` que acompanha o driver | Clock atual e máximo, potência; em placas dedicadas, temperatura, ventoinha e limite de potência |
+| NVIDIA: NVML; se não carregar, `nvidia-smi` | As mesmas métricas do Linux |
+| Gerenciador de configuração e registro | Identificação, versão do driver, link PCIe, estado de energia e OpenCL |
+
+- **Uso:** é o da engine mais ocupada, como no Gerenciador de Tarefas, e soma todos os programas.
+- **Potência na Intel integrada:** é a média entre duas leituras do contador de energia do driver e cobre só o núcleo gráfico, não o processador inteiro.
+- **AMD:** não há biblioteca do fabricante integrada. A potência em watts e o limite ficam como N/A, porque o Windows só recebe do driver uma porcentagem.
+- **BARs:** não são lidas no Windows.
 
 ## 6. SPD
 
@@ -246,7 +260,8 @@ cargo test --workspace
 
 **Não conferido:**
 
-- GPUs AMD e NVIDIA, driver Intel `xe`, DDR3 e DDR5 em hardware real.
+- No Windows, GPUs AMD, NVIDIA e Intel dedicadas. A leitura foi conferida com a GPU integrada de um Core Ultra 7 165U: em repouso, uso e memória batem com os contadores de desempenho do Windows, e com carga o clock chegou a 2000 MHz e a potência a 8,6 W.
+- No Linux, GPUs AMD e NVIDIA, driver Intel `xe`, DDR3 e DDR5 em hardware real.
 - Os outros botões da interface com cliques, inclusive a leitura do SMBIOS com senha e a exportação pela janela. A exportação em si foi testada pela linha de comando.
 - A troca do tema do sistema foi testada com um sinal simulado, sem mudar o tema do desktop.
 
@@ -268,7 +283,7 @@ cargo test --workspace
 
 **Nova plataforma:** implemente as traits da HAL, monte um `Backend` e escolha-o em `crates/runtime`.
 
-**Nova GPU:** implemente `GpuProbe`, sobrescrevendo só o que o driver oferece, e associe-o ao nome do driver em `LinuxGpu::discover`.
+**Nova GPU:** implemente `GpuProbe`, sobrescrevendo só o que o driver oferece, e associe-o ao nome do driver em `LinuxGpu::discover` ou ao fabricante em `WindowsGpu::discover`.
 
 **Nova mensagem:** use `tr` ou `t!` com o texto em português e acrescente a linha em `catalog.rs`. O `cargo test` aponta o que faltar.
 

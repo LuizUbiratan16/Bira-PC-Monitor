@@ -42,3 +42,33 @@ fn real_machine_answers_without_administrator() {
     // A versão completa, com o número da compilação.
     assert!(s.info.kernel.split('.').count() >= 3, "{}", s.info.kernel);
 }
+
+/// Sem GPU, como nas máquinas do CI, a lista fica vazia e o teste não confere nada.
+#[test]
+fn every_gpu_metric_has_a_value_or_a_reason() {
+    let s = collect_once(Host::default(), 3, Duration::from_millis(300)).unwrap();
+    assert_eq!(s.info.gpus.len(), s.gpus.len());
+    for (g, live) in s.info.gpus.iter().zip(&s.gpus) {
+        println!("{g:#?}\n{live:#?}");
+        assert!(!g.name.is_empty() && g.backend.starts_with("WDDM"));
+        for metric in [
+            &live.load_percent,
+            &live.memory_load_percent,
+            &live.vram_used_mib,
+            &live.shared_used_mib,
+            &live.core_mhz,
+            &live.memory_mhz,
+            &live.temperature_c,
+            &live.hotspot_c,
+            &live.memory_temperature_c,
+            &live.fan_rpm,
+            &live.fan_percent,
+            &live.power_w,
+        ] {
+            assert!(metric.value.is_some() || metric.note.is_some(), "{live:?}");
+        }
+        if let Some(load) = live.load_percent.value {
+            assert!((0.0..=100.0).contains(&load), "{load}");
+        }
+    }
+}

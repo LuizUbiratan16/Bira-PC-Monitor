@@ -1,6 +1,6 @@
 //! Invólucros seguros das chamadas usadas em mais de um módulo: textos, erros e registro.
 
-use std::{io, ptr::null_mut};
+use std::{io, path::Path, ptr::null_mut};
 
 use bira_core::{CollectError, Result};
 use windows_sys::{
@@ -84,6 +84,11 @@ pub fn registry_dword(key: &str, value: &str) -> Result<u32> {
 
 pub fn registry_binary(key: &str, value: &str) -> Result<Vec<u8>> {
     registry(key, value, RRF_RT_REG_BINARY)
+}
+
+/// Se uma biblioteca do sistema está instalada.
+pub fn in_system32(name: &str) -> bool {
+    std::env::var_os("SystemRoot").is_some_and(|root| Path::new(&root).join("System32").join(name).exists())
 }
 
 /// Versão do kernel, como `10.0.26100.4061`.

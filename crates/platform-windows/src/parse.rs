@@ -1,6 +1,6 @@
 //! Formatos do Windows, interpretados a partir de bytes e textos já lidos.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::Duration};
 
 use bira_core::{
     Metric,
@@ -237,6 +237,42 @@ pub fn busy_percent(before: (u64, u64, u64), after: (u64, u64, u64)) -> Option<f
     Some(100.0 * (total - idle) as f64 / total as f64)
 }
 
+/// Uso da engine mais ocupada, a partir do tempo ocupado de cada uma em unidades de 100 ns.
+///
+/// `None` se o driver reiniciou entre as leituras, quando os contadores recomeçam.
+pub fn busiest(before: &[i64], now: &[i64], elapsed: Duration) -> Option<f64> {
+    let elapsed = elapsed.as_secs_f64() * 1e7;
+    if elapsed <= 0.0 || before.len() != now.len() || before.iter().zip(now).any(|(b, n)| n < b) {
+        return None;
+    }
+    before
+        .iter()
+        .zip(now)
+        .map(|(b, n)| (n - b) as f64 / elapsed * 100.0)
+        .reduce(f64::max)
+        .map(|l| l.min(100.0))
+}
+
+/// Potência média entre duas leituras de `(segundos, joules)`.
+pub fn watts(before: (f64, f64), now: (f64, f64)) -> Option<f64> {
+    let (seconds, joules) = (now.0 - before.0, now.1 - before.1);
+    (seconds > 0.0 && joules >= 0.0).then_some(joules / seconds)
+}
+
+/// Link PCIe em texto, no mesmo formato do Linux. `speed` é a geração.
+pub fn pcie_link(speed: u32, width: u32) -> Option<String> {
+    let rate = match speed {
+        1 => "2.5",
+        2 => "5.0",
+        3 => "8.0",
+        4 => "16.0",
+        5 => "32.0",
+        6 => "64.0",
+        _ => return None,
+    };
+    (1..=32).contains(&width).then(|| format!("x{width} @ {rate} GT/s"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,5 +431,30 @@ mod tests {
         assert_eq!(busy_percent((100, 150, 50), (170, 230, 70)), Some(30.0));
         assert_eq!(busy_percent((100, 150, 50), (100, 150, 50)), None);
         assert_eq!(busy_percent((0, 10, 10), (500, 60, 60)), Some(0.0));
+    }
+
+    #[test]
+    fn gpu_load_is_the_busiest_engine() {
+        let second = Duration::from_secs(1);
+        assert_eq!(busiest(&[0, 100], &[2_500_000, 1_000_100], second), Some(25.0));
+        // O relógio do kernel e o do programa podem divergir um pouco.
+        assert_eq!(busiest(&[0], &[10_100_000], second), Some(100.0));
+        assert_eq!(busiest(&[500], &[10], second), None);
+        assert_eq!(busiest(&[0], &[10], Duration::ZERO), None);
+        assert_eq!(busiest(&[], &[], second), None);
+    }
+
+    #[test]
+    fn gpu_power_comes_from_the_energy_counter() {
+        assert_eq!(watts((10.0, 100.0), (12.0, 130.0)), Some(15.0));
+        assert_eq!(watts((10.0, 100.0), (10.0, 130.0)), None);
+        assert_eq!(watts((10.0, 100.0), (11.0, 2.0)), None);
+    }
+
+    #[test]
+    fn pcie_link_matches_the_linux_text() {
+        assert_eq!(pcie_link(4, 16).as_deref(), Some("x16 @ 16.0 GT/s"));
+        assert_eq!(pcie_link(0, 0), None);
+        assert_eq!(pcie_link(3, 0), None);
     }
 }

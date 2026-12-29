@@ -127,7 +127,7 @@ crates/gpu-common       NVML, nvidia-smi e Vulkan
 crates/platform-linux   Coleta por /proc e /sys: CPU, memória, placa, PCI, GPUs, sensores
   src/parse.rs          Parsers dos formatos de texto do kernel
   tests/                Fixtures e o JSON de referência
-crates/platform-windows Coleta por APIs nativas: CPU, memória, placa, SMBIOS e PCI
+crates/platform-windows Coleta por APIs nativas: CPU, memória, placa, SMBIOS, PCI e GPU
   src/parse.rs          Formatos do Windows, testados em qualquer sistema
 crates/runtime          bira-pc-monitor-core: o core mais a plataforma, é o que a UI usa
 crates/ui               Binário bira-pc-monitor (egui)
@@ -156,7 +156,7 @@ Cada unidade de trabalho repete as mesmas contas e confere uma soma de verifica�
 |---|---|
 | Linux x86-64 | Testado e **validado em hardware real** (um notebook Intel) |
 | Linux ARM64 | Testado com fixtures e no CI; **não validado** em hardware real |
-| Windows x86-64 | CPU, memória, placa-mãe e SMBIOS testados e **validados em hardware real** (um notebook Dell com Core Ultra 7 165U). **GPU, sensores e SPD indisponíveis** |
+| Windows x86-64 | CPU, memória, placa-mãe, SMBIOS e GPU Intel integrada testados e **validados em hardware real** (um notebook Dell com Core Ultra 7 165U). GPUs AMD, NVIDIA e Intel dedicadas **não validadas**. **Sensores da placa e do processador e SPD indisponíveis** |
 | Windows ARM64 | Testado no CI; **não validado** em hardware real |
 | macOS | **Indisponível**. Só os crates sem plataforma compilam e são testados no CI |
 
@@ -180,13 +180,14 @@ O CI (`.github/workflows/ci.yml`) roda `fmt`, `clippy`, os testes com e sem feat
 
 ## Limitações conhecidas
 
-- O uso de GPU Intel soma apenas os processos do seu usuário. O contador global exige `CAP_PERFMON`.
+- No Linux, o uso de GPU Intel soma apenas os processos do seu usuário. O contador global exige `CAP_PERFMON`.
 - Codinomes e litografias vêm de uma tabela interna. Modelos novos aparecem como N/A até serem incluídos.
 - O TDP só aparece em CPUs que o informam pelo RAPL, em geral Intel.
 - Em ARM, o kernel informa o tipo dos núcleos, não o nome do chip.
 - O bus é o valor nominal do CPUID, não uma medição. CPUs AMD não o informam.
 - Alguns sensores ACPI são valores fixos do firmware. O Bira PC Monitor mostra o que o firmware responde.
-- No Windows, temperaturas, tensões, ventoinhas, potência, TDP e SPD exigem um driver de kernel, que o programa não instala. A leitura da GPU ainda não foi feita.
+- No Windows, fora da GPU, temperaturas, tensões, ventoinhas, potência, TDP e SPD exigem um driver de kernel, que o programa não instala.
+- No Windows, a potência das GPUs AMD em watts não é lida, e GPUs integradas da Intel não informam a temperatura ao driver.
 - No Windows com Hyper-V ligado, comum por causa da segurança baseada em virtualização, o CPUID não informa o bus nem o clock máximo, que passam a vir do SMBIOS, e VT-x pode sumir da lista de instruções.
 - GPUs fora do barramento PCI (SoCs ARM) e conectadas com o programa aberto não são detectadas.
 
@@ -206,6 +207,6 @@ Os dois usam um driver próprio em modo kernel. No Linux, estes itens exigiriam 
 | ROPs, TMUs, shaders, tamanho do die | Base própria por device ID, além de `libdrm_amdgpu` (AMD) e NVML/CUDA (NVIDIA) |
 | Tipo e fabricante da VRAM | `libdrm_amdgpu` na AMD; NVAPI na NVIDIA |
 | Extração do VBIOS | Leitura de `rom` no sysfs como root |
-| Uso global da GPU Intel e por engine | `perf_event_open` no PMU do i915/xe com `CAP_PERFMON` |
+| Uso global da GPU Intel e por engine no Linux | `perf_event_open` no PMU do i915/xe com `CAP_PERFMON` |
 | Sensores de iluminação, bombas, hubs USB | Protocolos proprietários por fabricante (liquidctl, OpenRGB) |
 | Validação online de resultados | Serviço próprio |

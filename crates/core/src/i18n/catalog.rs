@@ -326,9 +326,19 @@ pub const ENTRIES: &[[&str; 4]] = &[
     ["CRC inválido", "invalid CRC", "CRC invalide", "CRC ungültig"],
     ["Perfil JEDEC", "JEDEC profile", "Profil JEDEC", "JEDEC-Profil"],
 
+    // GPU no Windows
+    ["engine mais ocupada, somando todos os programas", "busiest engine, adding up all programs", "moteur le plus occupé, tous programmes confondus", "am stärksten ausgelastete Engine, alle Programme zusammen"],
+    ["só o núcleo gráfico, medido pelo driver da Intel", "graphics core only, measured by the Intel driver", "cœur graphique seul, mesuré par le pilote Intel", "nur der Grafikkern, vom Intel-Treiber gemessen"],
+    ["o driver da GPU não informa este dado", "the GPU driver does not report this data", "le pilote du GPU n'indique pas cette donnée", "der GPU-Treiber meldet diesen Wert nicht"],
+    ["o Windows não informa este dado", "Windows does not report this data", "Windows n'indique pas cette donnée", "Windows meldet diesen Wert nicht"],
+    ["o Windows não tem um driver de vídeo ativo para esta GPU", "Windows has no active display driver for this GPU", "Windows n'a aucun pilote d'affichage actif pour ce GPU", "Windows hat keinen aktiven Grafiktreiber für diese GPU"],
+    ["o Windows não informa o link PCIe desta GPU", "Windows does not report the PCIe link of this GPU", "Windows n'indique pas le lien PCIe de ce GPU", "Windows meldet den PCIe-Link dieser GPU nicht"],
+    ["o DRM só existe no Linux", "DRM only exists on Linux", "le DRM n'existe que sous Linux", "DRM gibt es nur unter Linux"],
+    ["o driver da NVIDIA não instalou a nvcuda.dll", "the NVIDIA driver did not install nvcuda.dll", "le pilote NVIDIA n'a pas installé nvcuda.dll", "der NVIDIA-Treiber hat nvcuda.dll nicht installiert"],
+    ["o driver desta GPU não registrou o OpenCL", "the driver of this GPU did not register OpenCL", "le pilote de ce GPU n'a pas enregistré OpenCL", "der Treiber dieser GPU hat OpenCL nicht registriert"],
+
     // Gráficos
     ["Nenhuma GPU encontrada no barramento PCI.", "No GPU found on the PCI bus.", "Aucun GPU trouvé sur le bus PCI.", "Keine GPU am PCI-Bus gefunden."],
-    ["O Bira PC Monitor ainda não lê a GPU no Windows.", "Bira PC Monitor does not read the GPU on Windows yet.", "Bira PC Monitor ne lit pas encore le GPU sous Windows.", "Bira PC Monitor liest die GPU unter Windows noch nicht aus."],
     ["Identificação", "Identification", "Identification", "Identifikation"],
     ["Integrada", "Integrated", "Intégré", "Integriert"],
     ["Dedicada", "Dedicated", "Dédié", "Dediziert"],

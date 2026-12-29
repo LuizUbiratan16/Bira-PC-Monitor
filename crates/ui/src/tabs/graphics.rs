@@ -22,14 +22,7 @@ pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut State) {
     if gpus.is_empty() {
         header(ui, tr("Placa de vídeo"), "", |_| {});
         card(ui, |ui| {
-            muted(
-                ui,
-                if cfg!(windows) {
-                    tr("O Bira PC Monitor ainda não lê a GPU no Windows.")
-                } else {
-                    tr("Nenhuma GPU encontrada no barramento PCI.")
-                },
-            );
+            muted(ui, tr("Nenhuma GPU encontrada no barramento PCI."));
         });
         return;
     }
@@ -187,7 +180,9 @@ fn details(ui: &mut Ui, g: &GpuInfo, live: &GpuLive) {
                 field_text(ui, "VBIOS", &g.vbios);
                 field_text(ui, tr("Driver"), &g.driver);
                 field_text(ui, tr("Versão do driver"), &g.driver_version);
-                field_text(ui, tr("Dispositivo DRM"), &g.drm_card);
+                if cfg!(target_os = "linux") {
+                    field_text(ui, tr("Dispositivo DRM"), &g.drm_card);
+                }
                 text(ui, tr("Leitura por"), &g.backend);
             });
         }

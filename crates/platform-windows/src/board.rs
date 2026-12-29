@@ -67,8 +67,8 @@ impl FirmwareProvider for WindowsFirmware {
         let devices = pci::enumerate();
         let bridge = |class: u32, reason: Text| match &devices {
             Ok(list) => Metric::from_option(
-                list.iter().find(|(d, _)| d.class >> 8 == class).map(|(d, name)| {
-                    let name = name.as_deref().unwrap_or_default();
+                list.iter().find(|e| e.device.class >> 8 == class).map(|e| {
+                    let (d, name) = (&e.device, e.name.as_deref().unwrap_or_default());
                     format!("{name} [{:04x}:{:04x}]", d.vendor, d.device).trim().to_owned()
                 }),
                 reason,

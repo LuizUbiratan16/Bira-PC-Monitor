@@ -22,7 +22,7 @@ bira-gpu-common = { path = "crates/gpu-common", default-features = false }
 bira-hardware-hal = { path = "crates/hardware-hal" }
 bira-pc-monitor-core = { path = "crates/runtime", default-features = false }
 bira-platform-linux = { path = "crates/platform-linux", default-features = false }
-bira-platform-windows = { path = "crates/platform-windows" }
+bira-platform-windows = { path = "crates/platform-windows", default-features = false }
 anyhow = "1"
 ash = { version = "0.38", default-features = false, features = ["loaded", "std"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
