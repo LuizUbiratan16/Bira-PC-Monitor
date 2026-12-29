@@ -1,6 +1,12 @@
 //! NVIDIA proprietário: NVML carregada em runtime, com `nvidia-smi` como alternativa.
 
-use std::{path::PathBuf, process::Command, time::Instant};
+use std::{
+    io::Read,
+    path::PathBuf,
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
 
 use bira_core::{
     CollectError, Metric, Result,
@@ -20,7 +26,7 @@ pub fn probe(address: &str) -> Box<dyn GpuProbe> {
 
 /// Só o `nvidia-smi`, no caminho dado.
 pub fn smi_probe(program: PathBuf, address: &str) -> Box<dyn GpuProbe> {
-    Box::new(SmiProbe { program, address: address.to_owned() })
+    Box::new(SmiProbe::new(program, address.to_owned()))
 }
 
 fn no_hotspot() -> Metric<f64> {
@@ -113,6 +119,37 @@ mod nvml_probe {
 struct SmiProbe {
     program: PathBuf,
     address: String,
+    timeout: Duration,
+    /// Quando o `nvidia-smi` travou pela última vez.
+    hung: Option<Instant>,
+}
+
+/// Menor que o prazo do monitor, para a GPU explicar o motivo em vez de o coletor inteiro estourar.
+const SMI_TIMEOUT: Duration = Duration::from_secs(2);
+/// Depois de travar, espera antes de tentar de novo, para não acumular processos presos.
+const SMI_BACKOFF: Duration = Duration::from_secs(30);
+
+/// Roda o comando e devolve o status e a saída, matando-o se passar do prazo.
+fn run_with_timeout(command: &mut Command, limit: Duration) -> std::io::Result<Option<(bool, String)>> {
+    let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+    let deadline = Instant::now() + limit;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            let mut out = Vec::new();
+            if let Some(mut pipe) = child.stdout.take() {
+                pipe.read_to_end(&mut out)?;
+            }
+            return Ok(Some((status.success(), String::from_utf8_lossy(&out).into_owned())));
+        }
+        if Instant::now() >= deadline {
+            // Um processo preso no driver pode nem morrer; `wait` travaria junto.
+            let _ = child.kill();
+            thread::sleep(Duration::from_millis(10));
+            let _ = child.try_wait();
+            return Ok(None);
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
 }
 
 const QUERY: &str = "name,vbios_version,driver_version,memory.total,memory.used,utilization.gpu,\
@@ -153,20 +190,30 @@ pub fn parse_smi(line: &str) -> Result<SmiRow> {
 }
 
 impl SmiProbe {
-    fn query(&self) -> Result<SmiRow> {
-        let output = Command::new(&self.program)
+    fn new(program: PathBuf, address: String) -> Self {
+        Self { program, address, timeout: SMI_TIMEOUT, hung: None }
+    }
+
+    fn query(&mut self) -> Result<SmiRow> {
+        let timed_out =
+            || CollectError::Unsupported(t!("o nvidia-smi não respondeu em {0} s", SMI_TIMEOUT.as_secs()));
+        if self.hung.is_some_and(|t| t.elapsed() < SMI_BACKOFF) {
+            return Err(timed_out());
+        }
+        let mut command = Command::new(&self.program);
+        command
             .arg(format!("--id={}", self.address))
             .arg(format!("--query-gpu={QUERY}"))
-            .arg("--format=csv,noheader,nounits")
-            .output()
-            .map_err(|e| {
-                CollectError::Unsupported(t!(
-                    "a NVML não carregou e o nvidia-smi não rodou: {0}",
-                    e.to_string()
-                ))
-            })?;
-        let text = String::from_utf8_lossy(&output.stdout);
-        if !output.status.success() {
+            .arg("--format=csv,noheader,nounits");
+        let output = run_with_timeout(&mut command, self.timeout).map_err(|e| {
+            CollectError::Unsupported(t!("a NVML não carregou e o nvidia-smi não rodou: {0}", e.to_string()))
+        })?;
+        let Some((success, text)) = output else {
+            self.hung = Some(Instant::now());
+            return Err(timed_out());
+        };
+        self.hung = None;
+        if !success {
             return Err(CollectError::Unsupported(t!("nvidia-smi falhou: {0}", text.trim().to_owned())));
         }
         parse_smi(&text)
@@ -228,5 +275,33 @@ mod tests {
         // Notebooks respondem [N/A] para a ventoinha.
         assert!(row.number(11).note.unwrap().to_string().contains("[N/A]"));
         assert!(parse_smi("No devices were found").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hung_smi_is_killed_and_not_retried_at_once() {
+        let mut probe = SmiProbe::new(PathBuf::from("/bin/sh"), String::new());
+        probe.timeout = Duration::from_millis(100);
+        let start = Instant::now();
+        // O `sh` não aceita os argumentos do nvidia-smi: falha na hora, sem travar.
+        assert!(probe.query().unwrap_err().to_string().contains("nvidia-smi"));
+        assert!(start.elapsed() < Duration::from_secs(1));
+
+        let mut sleeper = Command::new("sleep");
+        sleeper.arg("5");
+        let start = Instant::now();
+        assert!(run_with_timeout(&mut sleeper, Duration::from_millis(100)).unwrap().is_none());
+        assert!(start.elapsed() < Duration::from_secs(1));
+
+        probe.hung = Some(Instant::now());
+        assert!(probe.query().unwrap_err().to_string().contains("não respondeu"));
+    }
+
+    #[test]
+    fn missing_smi_explains_itself() {
+        let mut probe = smi_probe(PathBuf::from("/nao/existe/nvidia-smi"), "0000:01:00.0");
+        let mut live = GpuLive::default();
+        probe.sample(Instant::now(), &mut live);
+        assert!(live.load_percent.note.unwrap().to_string().contains("não rodou"));
     }
 }

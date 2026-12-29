@@ -3,7 +3,7 @@ use std::{sync::Arc, time::Instant};
 use serde::Serialize;
 
 use crate::{
-    Result,
+    Metric, Result,
     board::BoardInfo,
     cpu::{CpuInfo, CpuLive},
     gpu::{GpuInfo, GpuLive},
@@ -29,6 +29,42 @@ pub struct Live {
     pub memory: MemoryLive,
     pub gpus: Vec<GpuLive>,
     pub readings: Vec<Reading>,
+}
+
+impl Live {
+    /// Junta a parte preenchida por um coletor.
+    pub(crate) fn merge(&mut self, part: Live) {
+        if part.cpu != CpuLive::default() {
+            self.cpu = part.cpu;
+        }
+        if part.memory != MemoryLive::default() {
+            self.memory = part.memory;
+        }
+        self.gpus.extend(part.gpus);
+        self.readings.extend(part.readings);
+    }
+
+    /// A mesma forma, com todos os valores indisponíveis: um dado antigo não é um dado atual.
+    pub(crate) fn unavailable(&self, reason: &Text) -> Live {
+        Live {
+            cpu: if self.cpu == CpuLive::default() {
+                CpuLive::default()
+            } else {
+                self.cpu.unavailable(reason)
+            },
+            memory: if self.memory == MemoryLive::default() {
+                MemoryLive::default()
+            } else {
+                MemoryLive::unavailable(reason)
+            },
+            gpus: self.gpus.iter().map(|_| GpuLive::unavailable(reason)).collect(),
+            readings: self
+                .readings
+                .iter()
+                .map(|r| Reading { value: Metric::na(reason), ..r.clone() })
+                .collect(),
+        }
+    }
 }
 
 /// Dados que só mudam com outro hardware, ou com uma nova permissão.

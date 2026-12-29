@@ -14,6 +14,9 @@ pub const ENTRIES: &[[&str; 4]] = &[
     ["não foi possível criar a thread de coleta: {0}", "could not create the collection thread: {0}", "impossible de créer le thread de collecte : {0}", "der Erfassungs-Thread konnte nicht erstellt werden: {0}"],
     ["falha interna em {0}: {1}", "internal failure in {0}: {1}", "échec interne dans {0} : {1}", "interner Fehler in {0}: {1}"],
     ["sem mensagem", "no message", "aucun message", "keine Meldung"],
+    ["o coletor {0} não respondeu a tempo", "the {0} collector did not answer in time", "le collecteur {0} n'a pas répondu à temps", "der Sammler {0} hat nicht rechtzeitig geantwortet"],
+    ["o nvidia-smi não respondeu em {0} s", "nvidia-smi did not answer within {0} s", "nvidia-smi n'a pas répondu en {0} s", "nvidia-smi hat nicht innerhalb von {0} s geantwortet"],
+    ["a leitura do sensor está travada há mais de {0} s", "the sensor read has been stuck for more than {0} s", "la lecture du capteur est bloquée depuis plus de {0} s", "das Lesen des Sensors hängt seit mehr als {0} s"],
     ["inicialização", "startup", "initialisation", "Initialisierung"],
 
     // Placa-mãe

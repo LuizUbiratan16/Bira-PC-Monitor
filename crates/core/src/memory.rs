@@ -19,7 +19,7 @@ pub struct MemoryInfo {
     pub smbios: Metric<SmbiosMemory>,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct MemoryLive {
     pub total_mib: Metric<f64>,
     pub used_mib: Metric<f64>,
@@ -28,6 +28,21 @@ pub struct MemoryLive {
     pub used_percent: Metric<f64>,
     pub swap_total_mib: Metric<f64>,
     pub swap_used_mib: Metric<f64>,
+}
+
+impl MemoryLive {
+    /// Todas as métricas indisponíveis pelo mesmo motivo.
+    pub fn unavailable(reason: &Text) -> Self {
+        Self {
+            total_mib: Metric::na(reason),
+            used_mib: Metric::na(reason),
+            available_mib: Metric::na(reason),
+            cached_mib: Metric::na(reason),
+            used_percent: Metric::na(reason),
+            swap_total_mib: Metric::na(reason),
+            swap_used_mib: Metric::na(reason),
+        }
+    }
 }
 
 /// Junta o que o sistema, o SPD e o SMBIOS sabem sobre a memória.

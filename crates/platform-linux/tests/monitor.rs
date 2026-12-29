@@ -7,7 +7,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use bira_core::{Collector, Command, Live, Monitor, Result, Source, StaticInfo, collect_once, i18n::Text, t};
+use bira_core::{
+    Collector, Command, Limits, Live, Monitor, Result, Source, StaticInfo, collect_once, i18n::Text, t,
+};
 use bira_platform_linux::SysRoot;
 
 /// Só `/proc`: simula um contêiner sem `/sys`.
@@ -95,4 +97,26 @@ fn smbios_granted_later_fills_the_memory_tab() {
     let memory = &m.latest().unwrap().info.memory;
     assert_eq!(memory.installed_mib.value, Some(8192));
     assert!(memory.usable_mib.is_available());
+}
+
+/// Um arquivo do kernel que nunca responde: um FIFO sem ninguém para escrever.
+fn hang(path: &std::path::Path) {
+    let _ = std::fs::remove_file(path);
+    assert!(std::process::Command::new("mkfifo").arg(path).status().unwrap().success());
+}
+
+#[test]
+fn a_stuck_kernel_file_neither_freezes_the_monitor_nor_blocks_the_exit() {
+    let tmp = bare_root();
+    hang(&tmp.path().join("proc/stat"));
+    let limits = Limits { collector: Duration::from_millis(200), ..Limits::default() };
+    let root = SysRoot::isolated(tmp.path());
+    let m = Monitor::spawn_with_limits(root, Duration::from_millis(100), limits, || {}).unwrap();
+    thread::sleep(Duration::from_millis(800));
+    let s = m.latest().expect("o monitor parou de publicar");
+    assert!(s.errors.iter().any(|e| e.to_string().contains("não respondeu")));
+    assert!(s.memory.total_mib.is_available());
+    let start = Instant::now();
+    drop(m);
+    assert!(start.elapsed() < Duration::from_secs(2), "{:?}", start.elapsed());
 }

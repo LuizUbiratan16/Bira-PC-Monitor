@@ -26,5 +26,5 @@ pub mod spd;
 
 pub use error::{CollectError, Result};
 pub use metric::Metric;
-pub use monitor::{Command, Monitor, Source, collect_once};
+pub use monitor::{Command, Limits, Monitor, Source, collect_once, collect_once_with_limits};
 pub use snapshot::{Collector, Live, Snapshot, StaticInfo};

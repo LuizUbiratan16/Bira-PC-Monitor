@@ -154,6 +154,8 @@ struct SlowChannels {
     values: HashMap<String, (Metric<f64>, Duration)>,
     started: Option<Instant>,
     pending: Option<Receiver<SlowBatch>>,
+    /// A leitura em andamento passou do prazo: os valores guardados deixaram de ser atuais.
+    stuck: bool,
 }
 
 type SlowBatch = Vec<(String, Metric<f64>, Duration)>;
@@ -167,15 +169,20 @@ fn timed_read(channel: &Channel) -> (Metric<f64>, Duration) {
 impl SlowChannels {
     const THRESHOLD: Duration = Duration::from_millis(20);
     const INTERVAL: Duration = Duration::from_secs(10);
+    const STUCK: Duration = Duration::from_secs(30);
 
     fn refresh(&mut self, now: Instant, channels: &[Channel]) {
         match self.pending.as_ref().map(Receiver::try_recv) {
             Some(Ok(batch)) => {
                 self.values.extend(batch.into_iter().map(|(id, value, took)| (id, (value, took))));
                 self.pending = None;
+                self.stuck = false;
             }
             Some(Err(TryRecvError::Disconnected)) => self.pending = None,
-            Some(Err(TryRecvError::Empty)) => return,
+            Some(Err(TryRecvError::Empty)) => {
+                self.stuck = self.started.is_some_and(|t| now.duration_since(t) >= Self::STUCK);
+                return;
+            }
             None => {}
         }
         if self.started.is_some_and(|t| now.duration_since(t) < Self::INTERVAL) {
@@ -205,6 +212,12 @@ impl SlowChannels {
 
     fn read(&mut self, now: Instant, channel: &Channel) -> Metric<f64> {
         if let Some((value, took)) = self.values.get(&channel.id) {
+            if self.stuck {
+                return Metric::na(t!(
+                    "a leitura do sensor está travada há mais de {0} s",
+                    Self::STUCK.as_secs()
+                ));
+            }
             return match value.value {
                 Some(v) => Metric::noted(
                     v,
@@ -414,6 +427,30 @@ mod tests {
         thread::sleep(Duration::from_millis(200));
         slow.refresh(later, &channels);
         assert_eq!(slow.read(later, &channels[0]).value, Some(900.0));
+    }
+
+    #[test]
+    fn a_stuck_read_stops_showing_the_old_value_and_recovers() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("name"), "hp").unwrap();
+        std::fs::write(tmp.path().join("fan1_input"), "900").unwrap();
+        let channels = hwmon_channels(tmp.path());
+        let id = channels[0].id.clone();
+        let start = Instant::now();
+        let (tx, rx) = channel();
+        let mut slow = SlowChannels { pending: Some(rx), started: Some(start), ..Default::default() };
+        slow.values.insert(id.clone(), (Metric::ok(100.0), Duration::from_millis(200)));
+
+        slow.refresh(start + Duration::from_secs(1), &channels);
+        assert_eq!(slow.read(start, &channels[0]).value, Some(100.0));
+        slow.refresh(start + SlowChannels::STUCK, &channels);
+        let stuck = slow.read(start, &channels[0]);
+        assert_eq!(stuck.value, None);
+        assert!(stuck.note.unwrap().to_string().contains("travada"));
+
+        tx.send(vec![(id, Metric::ok(200.0), Duration::from_millis(200))]).unwrap();
+        slow.refresh(start + SlowChannels::STUCK, &channels);
+        assert_eq!(slow.read(start, &channels[0]).value, Some(200.0));
     }
 
     #[test]

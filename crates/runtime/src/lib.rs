@@ -3,8 +3,9 @@
 //! Por enquanto só existe a do Linux. Nos outros sistemas não há [`Source`] pronta nem `SysRoot`.
 
 pub use bira_core::{
-    CollectError, Collector, Command, Live, Metric, Monitor, Result, Snapshot, Source, StaticInfo, bench,
-    board, collect_once, cpu, format, i18n, memory, pci, report, sensors, smbios, spd, t,
+    CollectError, Collector, Command, Limits, Live, Metric, Monitor, Result, Snapshot, Source, StaticInfo,
+    bench, board, collect_once, collect_once_with_limits, cpu, format, i18n, memory, pci, report, sensors,
+    smbios, spd, t,
 };
 pub use bira_hardware_hal as hal;
 

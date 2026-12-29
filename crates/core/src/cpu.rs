@@ -4,7 +4,10 @@ use std::collections::BTreeSet;
 
 use serde::Serialize;
 
-use crate::{Metric, i18n::number};
+use crate::{
+    Metric,
+    i18n::{Text, number},
+};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct CpuInfo {
@@ -73,7 +76,7 @@ impl CacheInfo {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct CpuLive {
     pub load_percent: Metric<f64>,
     pub fastest_mhz: Metric<f64>,
@@ -84,7 +87,7 @@ pub struct CpuLive {
     pub cores: Vec<CoreLive>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CoreLive {
     pub cpu: usize,
     pub load_percent: Metric<f64>,
@@ -152,6 +155,24 @@ pub fn x86_level(flags: &BTreeSet<String>) -> Option<u8> {
     ];
     let reached = LEVELS.iter().take_while(|level| level.iter().all(|f| flags.contains(*f))).count();
     (reached > 0).then_some(reached as u8)
+}
+
+impl CpuLive {
+    /// Os mesmos cores, sem nenhum valor.
+    pub fn unavailable(&self, reason: &Text) -> Self {
+        Self {
+            load_percent: Metric::na(reason),
+            fastest_mhz: Metric::na(reason),
+            multiplier: Metric::na(reason),
+            governor: Metric::na(reason),
+            energy_preference: Metric::na(reason),
+            cores: self
+                .cores
+                .iter()
+                .map(|c| CoreLive { cpu: c.cpu, load_percent: Metric::na(reason), mhz: Metric::na(reason) })
+                .collect(),
+        }
+    }
 }
 
 /// Resumo no formato do CPU-Z: `2 × 48 KiB, 12-way`.
