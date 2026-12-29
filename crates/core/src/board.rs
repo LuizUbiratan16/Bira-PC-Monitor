@@ -67,3 +67,20 @@ pub fn chassis_name(code: &str) -> Text {
         _ => t!("Tipo SMBIOS {0}", code.to_owned()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chassis_codes() {
+        for code in ["3", "4", "6", "7", "8", "10", "13", "14", "17", "30", "31", "32", "35"] {
+            assert!(matches!(chassis_name(code), Text::Key(_, ref args) if args.is_empty()), "{code}");
+        }
+        assert_eq!(chassis_name("9"), Text::raw("Laptop"));
+        assert_eq!(chassis_name("23"), Text::raw("Rack"));
+        assert!(chassis_name("99").to_string().contains("99"));
+        let board = BoardInfo::unavailable(Text::raw("sem DMI"));
+        assert!(!board.model.is_available() && !board.chassis.is_available());
+    }
+}

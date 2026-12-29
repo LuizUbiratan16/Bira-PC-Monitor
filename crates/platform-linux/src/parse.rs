@@ -20,11 +20,22 @@ pub struct ProcCpuInfo {
     /// Número da CPU lógica e `cpu MHz`.
     pub mhz: BTreeMap<usize, f64>,
     pub threads: usize,
+    /// Em ARM, os tipos de núcleo presentes. Vazio nas demais arquiteturas.
+    pub arm_cores: Vec<ArmCore>,
+}
+
+/// Um tipo de núcleo ARM e quantas CPUs lógicas o têm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArmCore {
+    pub implementer: u32,
+    pub part: u32,
+    pub count: usize,
 }
 
 pub fn parse_cpuinfo(text: &str) -> Result<ProcCpuInfo> {
     let mut info = ProcCpuInfo::default();
     let mut current = None;
+    let mut implementer = None;
     for line in text.lines() {
         let Some((key, value)) = line.split_once(':') else { continue };
         let (key, value) = (key.trim(), value.trim());
@@ -38,6 +49,20 @@ pub fn parse_cpuinfo(text: &str) -> Result<ProcCpuInfo> {
                 info.mhz.insert(cpu, mhz);
             }
             continue;
+        }
+        // Em ARM os núcleos podem ser de tipos diferentes: cada bloco é contado.
+        let hex = || u32::from_str_radix(value.trim_start_matches("0x"), 16).ok();
+        match key {
+            "CPU implementer" => implementer = hex(),
+            "CPU part" => {
+                if let (Some(implementer), Some(part)) = (implementer, hex()) {
+                    match info.arm_cores.iter_mut().find(|c| (c.implementer, c.part) == (implementer, part)) {
+                        Some(core) => core.count += 1,
+                        None => info.arm_cores.push(ArmCore { implementer, part, count: 1 }),
+                    }
+                }
+            }
+            _ => {}
         }
         if info.threads > 1 {
             continue; // Os demais campos se repetem em cada CPU.

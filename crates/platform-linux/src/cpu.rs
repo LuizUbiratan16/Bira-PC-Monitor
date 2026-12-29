@@ -15,7 +15,7 @@ use bira_hardware_hal::CpuProvider;
 
 use crate::{
     SysRoot,
-    parse::{CpuTimes, parse_cache_size, parse_cpu_list, parse_cpuinfo, parse_stat},
+    parse::{ArmCore, CpuTimes, ProcCpuInfo, parse_cache_size, parse_cpu_list, parse_cpuinfo, parse_stat},
     sysfs::{self, file_name, list, read, read_num},
 };
 
@@ -109,6 +109,30 @@ fn cpuid_frequencies() -> (Option<f64>, Option<f64>) {
     (None, None)
 }
 
+/// Nome e fabricante. O `/proc/cpuinfo` de ARM64 não os traz como texto: saem do `implementer` e
+/// do `part`, como faz o `lscpu`.
+fn identify(proc: &ProcCpuInfo) -> (String, String) {
+    let known = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+    let Some(first) = proc.arm_cores.first() else {
+        let na = || "N/A".to_owned();
+        return (known(&proc.name).unwrap_or_else(na), known(&proc.vendor).unwrap_or_else(na));
+    };
+    let vendor = cpu_names::arm_vendor(first.implementer)
+        .map_or_else(|| format!("0x{:02x}", first.implementer), str::to_owned);
+    let name = |c: &ArmCore| {
+        cpu_names::arm_core(c.implementer, c.part)
+            .map_or_else(|| format!("ARM 0x{:02x}/0x{:03x}", c.implementer, c.part), str::to_owned)
+    };
+    let name = match proc.arm_cores.as_slice() {
+        [only] => match cpu_names::arm_core(only.implementer, only.part) {
+            Some(_) => name(only),
+            None => known(&proc.name).unwrap_or_else(|| name(only)),
+        },
+        cores => cores.iter().map(|c| format!("{} × {}", c.count, name(c))).collect::<Vec<_>>().join(" + "),
+    };
+    (name, vendor)
+}
+
 pub fn read_info(root: &SysRoot) -> Result<CpuInfo> {
     let proc = parse_cpuinfo(&read(&root.path("/proc/cpuinfo"))?)?;
     let topology = read_topology(root);
@@ -122,8 +146,14 @@ pub fn read_info(root: &SysRoot) -> Result<CpuInfo> {
         proc.model.unwrap_or(0),
         proc.stepping.unwrap_or(0),
     );
-    let unknown = t!("este family/model não está na tabela de codinomes do Bira PC Monitor");
-    let missing = t!("ausente em /proc/cpuinfo");
+    let arm = !proc.arm_cores.is_empty();
+    let unknown = if arm {
+        t!("o Linux informa o tipo dos núcleos ARM, mas não o chip que os contém")
+    } else {
+        t!("este family/model não está na tabela de codinomes do Bira PC Monitor")
+    };
+    let missing = if arm { t!("não se aplica a esta arquitetura") } else { t!("ausente em /proc/cpuinfo") };
+    let (name, vendor) = identify(&proc);
 
     // Em CPUs híbridas cada core tem limites próprios: vale o menor mínimo e o maior máximo.
     let khz = |file: &str| -> Vec<f64> {
@@ -137,8 +167,8 @@ pub fn read_info(root: &SysRoot) -> Result<CpuInfo> {
     let base = khz("base_frequency").into_iter().reduce(f64::max).or(cpuid_base);
 
     Ok(CpuInfo {
-        name: proc.name.clone(),
-        vendor: proc.vendor.clone(),
+        name,
+        vendor,
         architecture: std::env::consts::ARCH.to_owned(),
         codename: Metric::from_option(names.map(|n| n.0.to_owned()), &unknown),
         lithography: Metric::from_option(names.map(|n| n.1.to_owned()), unknown),
@@ -152,11 +182,19 @@ pub fn read_info(root: &SysRoot) -> Result<CpuInfo> {
         tdp_w: rapl_constraint(root, "long_term", "max_power_uw"),
         power_limit_long_w: rapl_constraint(root, "long_term", "power_limit_uw"),
         power_limit_short_w: rapl_constraint(root, "short_term", "power_limit_uw"),
-        base_mhz: Metric::from_option(base, t!("nem o cpufreq nem o CPUID 0x16 informam o clock base")),
+        base_mhz: Metric::from_option(
+            base,
+            if arm {
+                t!("o cpufreq não informa o clock base")
+            } else {
+                t!("nem o cpufreq nem o CPUID 0x16 informam o clock base")
+            },
+        ),
         min_mhz: Metric::from_option(khz("cpuinfo_min_freq").into_iter().reduce(f64::min), &no_cpufreq),
         max_mhz: Metric::from_option(khz("cpuinfo_max_freq").into_iter().reduce(f64::max), no_cpufreq),
         bus_mhz: match cpuid_bus {
             Some(mhz) => Metric::noted(mhz, t!("valor nominal informado pelo CPUID 0x16, não uma medição")),
+            None if arm => Metric::na(t!("não se aplica a esta arquitetura")),
             None => Metric::na(t!("a CPU não informa o bus pelo CPUID 0x16; medir exigiria acesso a MSR")),
         },
         scaling_driver: read(&root.path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver")).into(),

@@ -92,3 +92,106 @@ fn amd(family: u32, model: u32) -> Option<(&'static str, &'static str)> {
         _ => return None,
     })
 }
+
+/// Fabricante do núcleo ARM, pelo campo `implementer` do registrador MIDR.
+pub fn arm_vendor(implementer: u32) -> Option<&'static str> {
+    Some(match implementer {
+        0x41 => "ARM",
+        0x42 => "Broadcom",
+        0x43 => "Cavium",
+        0x46 => "Fujitsu",
+        0x48 => "HiSilicon",
+        0x4E => "NVIDIA",
+        0x50 => "APM",
+        0x51 => "Qualcomm",
+        0x53 => "Samsung",
+        0x56 => "Marvell",
+        0x61 => "Apple",
+        0x69 => "Intel",
+        0x6D => "Microsoft",
+        0xC0 => "Ampere",
+        _ => return None,
+    })
+}
+
+/// Tipo de núcleo, pelos campos `implementer` e `part` do MIDR. Os códigos são os publicados pelos
+/// fabricantes; é identificação do núcleo, não do chip que o contém.
+pub fn arm_core(implementer: u32, part: u32) -> Option<&'static str> {
+    Some(match (implementer, part) {
+        (0x41, 0xB76) => "ARM1176",
+        (0x41, 0xC07) => "Cortex-A7",
+        (0x41, 0xC08) => "Cortex-A8",
+        (0x41, 0xC09) => "Cortex-A9",
+        (0x41, 0xC0F) => "Cortex-A15",
+        (0x41, 0xD03) => "Cortex-A53",
+        (0x41, 0xD04) => "Cortex-A35",
+        (0x41, 0xD05) => "Cortex-A55",
+        (0x41, 0xD07) => "Cortex-A57",
+        (0x41, 0xD08) => "Cortex-A72",
+        (0x41, 0xD09) => "Cortex-A73",
+        (0x41, 0xD0A) => "Cortex-A75",
+        (0x41, 0xD0B) => "Cortex-A76",
+        (0x41, 0xD0C) => "Neoverse-N1",
+        (0x41, 0xD0D) => "Cortex-A77",
+        (0x41, 0xD40) => "Neoverse-V1",
+        (0x41, 0xD41) => "Cortex-A78",
+        (0x41, 0xD44) => "Cortex-X1",
+        (0x41, 0xD46) => "Cortex-A510",
+        (0x41, 0xD47) => "Cortex-A710",
+        (0x41, 0xD48) => "Cortex-X2",
+        (0x41, 0xD49) => "Neoverse-N2",
+        (0x41, 0xD4B) => "Cortex-A78C",
+        (0x41, 0xD4D) => "Cortex-A715",
+        (0x41, 0xD4E) => "Cortex-X3",
+        (0x41, 0xD4F) => "Neoverse-V2",
+        (0x41, 0xD80) => "Cortex-A520",
+        (0x41, 0xD81) => "Cortex-A720",
+        (0x41, 0xD82) => "Cortex-X4",
+        (0x41, 0xD84) => "Neoverse-V3",
+        (0x41, 0xD85) => "Cortex-X925",
+        (0x41, 0xD87) => "Cortex-A725",
+        (0x41, 0xD8E) => "Neoverse-N3",
+        (0x43, 0x0AF) => "ThunderX2",
+        (0x46, 0x001) => "A64FX",
+        (0x4E, 0x004) => "Carmel",
+        (0x51, 0x001) => "Oryon",
+        (0x51, 0x800) => "Falkor-V1/Kryo",
+        (0x51, 0x804) => "Kryo-4XX-Gold",
+        (0x51, 0x805) => "Kryo-4XX-Silver",
+        (0x61, 0x022) => "Icestorm (M1)",
+        (0x61, 0x023) => "Firestorm (M1)",
+        (0x61, 0x024) => "Icestorm (M1 Pro)",
+        (0x61, 0x025) => "Firestorm (M1 Pro)",
+        (0x61, 0x028) => "Icestorm (M1 Max)",
+        (0x61, 0x029) => "Firestorm (M1 Max)",
+        (0x61, 0x032) => "Blizzard (M2)",
+        (0x61, 0x033) => "Avalanche (M2)",
+        (0x61, 0x034) => "Blizzard (M2 Pro)",
+        (0x61, 0x035) => "Avalanche (M2 Pro)",
+        (0x61, 0x038) => "Blizzard (M2 Max)",
+        (0x61, 0x039) => "Avalanche (M2 Max)",
+        (0x6D, 0xD49) => "Azure Cobalt 100",
+        (0xC0, 0xAC3) => "Ampere-1",
+        (0xC0, 0xAC4) => "Ampere-1a",
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn known_and_unknown_models() {
+        let name = |v, f, m, s| lookup(v, f, m, s).map(|n| n.0);
+        assert_eq!(name("GenuineIntel", 6, 0x55, 7), Some("Cascade Lake"));
+        assert_eq!(name("GenuineIntel", 6, 0x8E, 10), Some("Kaby Lake-R / Coffee Lake-U"));
+        assert_eq!(name("GenuineIntel", 6, 0x9E, 12), Some("Coffee Lake"));
+        assert_eq!(name("AuthenticAMD", 0x19, 0x21, 0), Some("Zen 3 (Vermeer)"));
+        assert_eq!(name("AuthenticAMD", 0x99, 0, 0), None);
+        assert_eq!(name("GenuineIntel", 6, 0xFF, 0), None);
+        assert_eq!(name("ARM", 8, 0, 0), None);
+        assert_eq!((arm_vendor(0x61), arm_core(0x61, 0x023)), (Some("Apple"), Some("Firestorm (M1)")));
+        assert_eq!((arm_vendor(0x99), arm_core(0x41, 0xFFF)), (None, None));
+    }
+}

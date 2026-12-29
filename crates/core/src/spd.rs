@@ -403,4 +403,44 @@ mod tests {
         assert_eq!((m.size_mib, m.max_mts), (Some(16384), 4800));
         assert_eq!(m.jedec[0], JedecProfile { mts: 4800, cl: 40, trcd: 39, trp: 39, tras: 77, trc: 116 });
     }
+
+    /// DDR3 SO-DIMM sintético, pelo layout do JEDEC: não é a leitura de um módulo real.
+    #[test]
+    fn ddr3_synthetic_layout() {
+        let mut b = [0u8; 256];
+        // Tipo, formato, densidade de 4 Gbit, 1 rank x8 e barramento de 64 bits.
+        (b[2], b[3], b[4], b[7], b[8]) = (0x0B, 3, 4, 0x01, 3);
+        // MTB de 1/8 ns; tCK 1,25 ns, tAA/tRCD/tRP 13,75 ns, tRAS 35 ns, tRC 48,75 ns.
+        (b[10], b[11], b[12]) = (1, 8, 10);
+        (b[14], b[16], b[18], b[20]) = (0xFE, 110, 110, 110);
+        (b[21], b[22], b[23]) = (0x11, 0x18, 0x86);
+        (b[117], b[118]) = (0x80, 0x2C);
+        let m = decode("0-0050", &b).unwrap();
+        assert_eq!((m.kind.as_str(), m.max_mts, m.size_mib), ("DDR3", 1600, Some(4096)));
+        assert_eq!((m.manufacturer.as_str(), m.part_number.as_str()), ("Micron", "N/A"));
+        assert_eq!((m.jedec[0].cl, m.jedec[0].trcd, m.jedec[0].tras), (11, 11, 28));
+        assert!(!m.crc_ok);
+        assert!(m.overclock_profile.is_none());
+    }
+
+    /// DDR5 sintético, com a marca do EXPO: não é a leitura de um módulo real.
+    #[test]
+    fn ddr5_synthetic_layout() {
+        let mut b = [0u8; 1024];
+        // Tipo, SO-DIMM, die de 16 Gbit, x8, um rank e dois subcanais de 32 bits.
+        (b[2], b[3], b[4], b[6], b[235]) = (0x12, 3, 4, 0x20, 0x22);
+        for (at, ps) in [(20, 416u16), (30, 16640), (32, 16640), (34, 16640), (36, 32000), (38, 48640)] {
+            b[at..at + 2].copy_from_slice(&ps.to_le_bytes());
+        }
+        // CL40 é o bit 10 da lista, que começa em CL20 e anda de 2 em 2.
+        b[25] = 0x04;
+        b[832..836].copy_from_slice(b"EXPO");
+        let m = decode("0-0051", &b).unwrap();
+        assert_eq!((m.kind.as_str(), m.max_mts, m.size_mib), ("DDR5", 4800, Some(16384)));
+        assert_eq!(m.overclock_profile.as_deref(), Some("EXPO"));
+        assert_eq!((m.jedec[0].mts, m.jedec[0].cl), (4800, 40));
+        b[20..22].copy_from_slice(&[0, 0]);
+        assert!(decode("0-0051", &b).is_err());
+        assert!(decode("0-0051", &b[..100]).is_err());
+    }
 }

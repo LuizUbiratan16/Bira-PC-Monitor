@@ -137,6 +137,15 @@ const ISA: &[(&str, &str)] = &[
     ("amx_tile", "AMX"),
     // ARM
     ("asimd", "NEON"),
+    ("pmull", "PMULL"),
+    ("sha1", "SHA1"),
+    ("sha2", "SHA2"),
+    ("crc32", "CRC32"),
+    ("atomics", "LSE"),
+    ("asimddp", "DotProd"),
+    ("i8mm", "I8MM"),
+    ("bf16", "BF16"),
+    ("sme", "SME"),
     ("sve", "SVE"),
     ("sve2", "SVE2"),
 ];

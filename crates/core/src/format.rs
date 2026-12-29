@@ -43,3 +43,21 @@ pub fn mib(v: &f64) -> String {
 pub fn whole_mib(v: &u64) -> String {
     mib(&(*v as f64))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn units() {
+        // O idioma padrão é o português, com vírgula.
+        assert_eq!(mhz(&4100.4), "4100 MHz");
+        assert_eq!((watts(&17.0), volts(&1.2)), ("17,0 W".into(), "1,20 V".into()));
+        assert_eq!((celsius(&58.0), percent(&7.5)), ("58,0 °C".into(), "7,5 %".into()));
+        assert_eq!(
+            (rpm(&900.0), multiplier(&41.0), mts(&3200)),
+            ("900 RPM".into(), "x41,0".into(), "3200 MT/s".into())
+        );
+        assert_eq!((mib(&512.0), whole_mib(&8192)), ("512 MiB".into(), "8,00 GiB".into()));
+    }
+}

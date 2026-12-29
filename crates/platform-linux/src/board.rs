@@ -53,7 +53,13 @@ pub fn read_info(root: &SysRoot, devices: &[PciDevice], ids: &PciIds) -> BoardIn
     let efi = root.path("/sys/firmware/efi").exists();
     BoardInfo {
         system_vendor: dmi(root, "sys_vendor"),
-        system_name: dmi(root, "product_name"),
+        // Placas ARM sem SMBIOS, como a Raspberry Pi, se identificam pela árvore de dispositivos.
+        system_name: dmi(root, "product_name").or(|| {
+            match read(&root.path("/sys/firmware/devicetree/base/model")) {
+                Ok(model) => Metric::noted(model, t!("lido da árvore de dispositivos (device tree)")),
+                Err(_) => dmi(root, "product_name"),
+            }
+        }),
         vendor: dmi(root, "board_vendor"),
         model: dmi(root, "board_name"),
         revision: dmi(root, "board_version"),
