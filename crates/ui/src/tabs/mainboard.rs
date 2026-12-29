@@ -11,8 +11,10 @@ use crate::widgets::{cards, columns_for, field_text, fields, header, masonry, mu
 
 pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut State) {
     let b = &s.info.board;
-    let join = |parts: [&Metric<String>; 2]| {
-        parts.into_iter().filter_map(|m| m.value.clone()).collect::<Vec<_>>().join(" ")
+    let join = |[maker, model]: [&Metric<String>; 2]| match (&maker.value, &model.value) {
+        // Alguns fabricantes, como a HP, já repetem o nome no modelo.
+        (Some(maker), Some(model)) if !model.starts_with(maker.as_str()) => format!("{maker} {model}"),
+        (maker, model) => model.as_ref().or(maker.as_ref()).cloned().unwrap_or_default(),
     };
     let name = [join([&b.system_vendor, &b.system_name]), join([&b.vendor, &b.model])]
         .into_iter()

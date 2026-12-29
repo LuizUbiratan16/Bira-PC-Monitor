@@ -1,5 +1,7 @@
 //! Placa-mãe e firmware: `/sys/class/dmi/id`, variáveis EFI e o barramento PCI.
 
+use std::path::PathBuf;
+
 use bira_core::{
     CollectError, Metric, Result,
     board::{BoardDevice, BoardInfo, DeviceKind, chassis_name, filled},
@@ -96,7 +98,8 @@ fn onboard(root: &SysRoot, devices: &[PciDevice], ids: &PciIds) -> Vec<BoardDevi
             let name = [ids.vendor(d.vendor), ids.device(d.vendor, d.device)];
             let name = name.into_iter().flatten().collect::<Vec<_>>().join(" ");
             let codec = (kind == DeviceKind::Audio)
-                .then(|| codecs.iter().filter(|(address, _)| *address == d.address))
+                // Com o driver SOF a placa de som é um dispositivo abaixo do PCI, não o próprio.
+                .then(|| codecs.iter().filter(|(path, _)| path.iter().any(|p| p == d.address.as_str())))
                 .map(|list| list.map(|(_, codec)| codec.as_str()).collect::<Vec<_>>().join(", "));
             Some(BoardDevice {
                 kind,
@@ -126,8 +129,8 @@ fn driver_version(root: &SysRoot, driver: Option<&str>) -> Metric<String> {
     }
 }
 
-/// Codecs de áudio com o endereço PCI da placa de som. Os de HDMI são das GPUs e ficam de fora.
-fn codecs(root: &SysRoot) -> Vec<(String, String)> {
+/// Codecs de áudio com o caminho da placa de som no sysfs. Os de HDMI são das GPUs e ficam de fora.
+fn codecs(root: &SysRoot) -> Vec<(PathBuf, String)> {
     let mut found = Vec::new();
     for card in list(&root.path("/proc/asound")) {
         let Some(number) = file_name(&card).strip_prefix("card").map(str::to_owned) else { continue };
@@ -137,7 +140,7 @@ fn codecs(root: &SysRoot) -> Vec<(String, String)> {
             let Ok(text) = read(file) else { continue };
             let name = text.lines().find_map(|line| line.strip_prefix("Codec: "));
             if let Some(name) = name.filter(|n| !n.contains("HDMI")) {
-                found.push((file_name(&device), name.trim().to_owned()));
+                found.push((device.clone(), name.trim().to_owned()));
             }
         }
     }
@@ -226,8 +229,10 @@ mod tests {
         fs::create_dir_all(t.join("sys/class/net/docker0")).unwrap();
         file(t, "proc/asound/card0/codec#0", "Codec: Realtek ALC236\nVendor Id: 0x10ec0236\n");
         file(t, "proc/asound/card0/codec#2", "Codec: Intel Meteorlake HDMI\n");
-        fs::create_dir_all(t.join("sys/devices/pci0000:00/0000:00:1f.3")).unwrap();
-        link(t, "sys/class/sound/card0/device", "sys/devices/pci0000:00/0000:00:1f.3");
+        let card = "sys/devices/pci0000:00/0000:00:1f.3";
+        let sof = format!("{card}/skl_hda_dsp_generic");
+        fs::create_dir_all(t.join(&sof)).unwrap();
+        link(t, "sys/class/sound/card0/device", card);
 
         let audio = PciDevice {
             address: "0000:00:1f.3".into(),
@@ -239,7 +244,8 @@ mod tests {
             revision: None,
             driver: Some("snd_hda_intel".into()),
         };
-        let found = onboard(&SysRoot::isolated(t), &[audio], &PciIds::default());
+        let audio = [audio];
+        let found = onboard(&SysRoot::isolated(t), &audio, &PciIds::default());
         let summary: Vec<_> = found
             .iter()
             .map(|d| (d.kind, d.bus, d.id.as_str(), d.name.as_str(), d.detail.as_deref()))
@@ -252,5 +258,9 @@ mod tests {
                 (DeviceKind::Audio, "PCI", "8086:7E28", "8086:7E28", Some("Realtek ALC236")),
             ]
         );
+
+        fs::remove_file(t.join("sys/class/sound/card0/device")).unwrap();
+        link(t, "sys/class/sound/card0/device", &sof);
+        assert_eq!(onboard(&SysRoot::isolated(t), &audio, &PciIds::default()), found);
     }
 }
