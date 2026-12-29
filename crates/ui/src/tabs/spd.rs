@@ -2,12 +2,13 @@ use bira_pc_monitor_core::{
     Snapshot,
     format::{mib, mts, whole_mib},
     i18n::{number, tr},
+    spd::SpdModule,
     t,
 };
 use eframe::egui::{self, RichText, Ui};
 
 use super::State;
-use crate::widgets::{fields, section, text};
+use crate::widgets::{fields, masonry, pair, section, text};
 
 pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut State) {
     let spd = &s.info.spd;
@@ -38,32 +39,49 @@ pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut State) {
     }
 
     let m = &spd.modules[state.dimm];
-    section(ui, tr("Módulo"), |ui| {
-        ui.columns(2, |col| {
-            fields(&mut col[0], "spd-a", |ui| {
-                text(ui, tr("Tipo"), format!("{} {}", m.kind, m.module_type));
-                text(ui, tr("Tamanho"), m.size_mib.map_or("N/A".into(), |v| whole_mib(&v)));
-                text(ui, tr("Velocidade máx."), mts(&m.max_mts));
-                text(ui, "Ranks", m.ranks.map_or("N/A".into(), |r| r.to_string()));
-                text(ui, tr("Chips"), m.device_width.map_or("N/A".into(), |w| format!("x{w}")));
-            });
-            fields(&mut col[1], "spd-b", |ui| {
-                text(ui, tr("Fabricante"), &m.manufacturer);
-                text(ui, tr("Fabricante DRAM"), &m.dram_manufacturer);
-                text(ui, tr("Part number"), &m.part_number);
-                text(
-                    ui,
-                    tr("Fabricação"),
-                    m.manufactured.as_ref().map_or_else(|| "N/A".into(), ToString::to_string),
-                );
-                text(ui, tr("Perfil extra"), m.overclock_profile.as_deref().unwrap_or(tr("Nenhum")));
-                text(ui, "CRC", if m.crc_ok { tr("Válido") } else { tr("Inválido: SPD corrompido") });
-            });
-        });
+    masonry(ui, "spd", 640.0, 2, |ui, card| match card {
+        0 => module(ui, m),
+        _ => timings(ui, m),
     });
+}
 
+fn module(ui: &mut Ui, m: &SpdModule) {
+    section(ui, tr("Módulo"), |ui| {
+        pair(
+            ui,
+            |ui| {
+                fields(ui, "spd-a", |ui| {
+                    text(ui, tr("Tipo"), format!("{} {}", m.kind, m.module_type));
+                    text(ui, tr("Tamanho"), m.size_mib.map_or("N/A".into(), |v| whole_mib(&v)));
+                    text(ui, tr("Velocidade máx."), mts(&m.max_mts));
+                    text(ui, "Ranks", m.ranks.map_or("N/A".into(), |r| r.to_string()));
+                    text(ui, tr("Chips"), m.device_width.map_or("N/A".into(), |w| format!("x{w}")));
+                });
+            },
+            |ui| {
+                fields(ui, "spd-b", |ui| {
+                    text(ui, tr("Fabricante"), &m.manufacturer);
+                    text(ui, tr("Fabricante DRAM"), &m.dram_manufacturer);
+                    text(ui, tr("Part number"), &m.part_number);
+                    text(
+                        ui,
+                        tr("Fabricação"),
+                        m.manufactured.as_ref().map_or_else(|| "N/A".into(), ToString::to_string),
+                    );
+                    text(ui, tr("Perfil extra"), m.overclock_profile.as_deref().unwrap_or(tr("Nenhum")));
+                    text(ui, "CRC", if m.crc_ok { tr("Válido") } else { tr("Inválido: SPD corrompido") });
+                });
+            },
+        );
+    });
+}
+
+fn timings(ui: &mut Ui, m: &SpdModule) {
     section(ui, tr("Tabela de timings JEDEC"), |ui| {
-        egui::Grid::new("spd-jedec").striped(true).num_columns(7).min_col_width(74.0).show(ui, |ui| {
+        // As sete colunas dividem a largura do cartão.
+        let gap = ui.spacing().item_spacing.x;
+        let column = ((ui.available_width() - 6.0 * gap) / 7.0).clamp(48.0, 160.0);
+        egui::Grid::new("spd-jedec").striped(true).num_columns(7).min_col_width(column).show(ui, |ui| {
             for title in [tr("Velocidade"), tr("Clock"), "CL", "tRCD", "tRP", "tRAS", "tRC"] {
                 ui.label(RichText::new(title).weak());
             }

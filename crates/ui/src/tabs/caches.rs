@@ -6,7 +6,7 @@ use bira_pc_monitor_core::{
 };
 use eframe::egui::Ui;
 
-use crate::widgets::{field, fields, section, text};
+use crate::widgets::{field, fields, masonry, pair, section, text};
 
 pub fn show(ui: &mut Ui, s: &Snapshot) {
     let caches = &s.info.cpu.caches;
@@ -18,7 +18,8 @@ pub fn show(ui: &mut Ui, s: &Snapshot) {
         });
         return;
     }
-    for (i, c) in caches.iter().enumerate() {
+    masonry(ui, "caches", 440.0, caches.len(), |ui, i| {
+        let c = &caches[i];
         let kind = match c.kind {
             CacheKind::Data => tr("dados"),
             CacheKind::Instruction => tr("instruções"),
@@ -32,18 +33,23 @@ pub fn show(ui: &mut Ui, s: &Snapshot) {
                     format!("{} MiB", number(kib as f64 / 1024.0, 2))
                 }
             };
-            ui.columns(2, |col| {
-                fields(&mut col[0], &format!("cache-a-{i}"), |ui| {
-                    text(ui, tr("Tamanho"), format!("{} × {}", c.instances, size(c.size_kib)));
-                    text(ui, tr("Total"), size(c.size_kib * c.instances as u64));
-                    text(ui, tr("Compartilhado por"), t!("{0} thread(s)", c.shared_by));
-                });
-                fields(&mut col[1], &format!("cache-b-{i}"), |ui| {
-                    field(ui, tr("Associatividade"), &c.ways, |w| format!("{w}-way"));
-                    field(ui, tr("Conjuntos"), &c.sets, u32::to_string);
-                    field(ui, tr("Linha"), &c.line_bytes, |b| t!("{0} bytes", *b).to_string());
-                });
-            });
+            pair(
+                ui,
+                |ui| {
+                    fields(ui, &format!("cache-a-{i}"), |ui| {
+                        text(ui, tr("Tamanho"), format!("{} × {}", c.instances, size(c.size_kib)));
+                        text(ui, tr("Total"), size(c.size_kib * c.instances as u64));
+                        text(ui, tr("Compartilhado por"), t!("{0} thread(s)", c.shared_by));
+                    });
+                },
+                |ui| {
+                    fields(ui, &format!("cache-b-{i}"), |ui| {
+                        field(ui, tr("Associatividade"), &c.ways, |w| format!("{w}-way"));
+                        field(ui, tr("Conjuntos"), &c.sets, u32::to_string);
+                        field(ui, tr("Linha"), &c.line_bytes, |b| t!("{0} bytes", *b).to_string());
+                    });
+                },
+            );
         });
-    }
+    });
 }

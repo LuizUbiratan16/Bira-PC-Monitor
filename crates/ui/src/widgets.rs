@@ -111,3 +111,97 @@ pub fn usage_bar(ui: &mut Ui, fraction: f64, label: String) {
             .fill(accent(ui).gamma_multiply(strength)),
     );
 }
+
+// Layout responsivo: o número de colunas sai da largura, e os gráficos ocupam a altura que sobra.
+
+/// Quantas colunas de pelo menos `min_width` cabem agora, de 1 a `max`.
+pub fn columns_for(ui: &Ui, min_width: f32, max: usize) -> usize {
+    let gap = ui.spacing().item_spacing.x;
+    (((ui.available_width() + gap) / (min_width + gap)) as usize).clamp(1, max.max(1))
+}
+
+/// Altura visível que falta preencher. Só vale no `Ui` de topo da aba, e não muda com a rolagem.
+pub fn remaining_height(ui: &Ui) -> f32 {
+    ui.clip_rect().height() - (ui.cursor().top() - ui.max_rect().top())
+}
+
+/// Distribui `count` cartões em colunas, cada um na mais curta. Devolve a altura ocupada.
+///
+/// As alturas são as do quadro anterior, então o arranjo se acerta no quadro seguinte.
+pub fn masonry(
+    ui: &mut Ui,
+    id: &str,
+    min_width: f32,
+    count: usize,
+    mut card: impl FnMut(&mut Ui, usize),
+) -> f32 {
+    let columns = columns_for(ui, min_width, count);
+    let key = ui.make_persistent_id(("masonry", id));
+    let last: Vec<f32> = ui.data(|d| d.get_temp(key)).unwrap_or_default();
+    let mut used = vec![0.0_f32; columns];
+    let mut placed = vec![Vec::new(); columns];
+    for i in 0..count {
+        let shortest = (0..columns).min_by(|a, b| used[*a].total_cmp(&used[*b])).unwrap_or(0);
+        used[shortest] += last.get(i).copied().unwrap_or(1.0);
+        placed[shortest].push(i);
+    }
+    let mut heights = vec![0.0; count];
+    let top = ui.cursor().top();
+    ui.columns(columns, |cols| {
+        for (ui, list) in cols.iter_mut().zip(&placed) {
+            for &i in list {
+                let start = ui.cursor().top();
+                card(ui, i);
+                heights[i] = ui.cursor().top() - start;
+            }
+        }
+    });
+    if heights != last {
+        ui.data_mut(|d| d.insert_temp(key, heights));
+        ui.ctx().request_repaint();
+    }
+    ui.cursor().top() - top
+}
+
+/// Um cartão principal e dois menores: três colunas em telas largas, o principal sobre os outros
+/// dois em telas médias, e tudo empilhado nas estreitas.
+pub fn lead_and_two(
+    ui: &mut Ui,
+    lead: impl FnOnce(&mut Ui),
+    second: impl FnOnce(&mut Ui),
+    third: impl FnOnce(&mut Ui),
+) {
+    match columns_for(ui, 420.0, 3) {
+        3 => ui.columns(3, |col| {
+            lead(&mut col[0]);
+            second(&mut col[1]);
+            third(&mut col[2]);
+        }),
+        2 => {
+            lead(ui);
+            ui.columns(2, |col| {
+                second(&mut col[0]);
+                third(&mut col[1]);
+            });
+        }
+        _ => {
+            lead(ui);
+            second(ui);
+            third(ui);
+        }
+    }
+}
+
+/// Duas grades de campos, lado a lado se couberem.
+pub fn pair(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
+    if columns_for(ui, 250.0, 2) == 2 {
+        ui.columns(2, |col| {
+            left(&mut col[0]);
+            right(&mut col[1]);
+        });
+    } else {
+        left(ui);
+        ui.add_space(5.0);
+        right(ui);
+    }
+}

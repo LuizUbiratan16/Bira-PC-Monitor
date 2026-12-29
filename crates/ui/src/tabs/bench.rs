@@ -9,9 +9,9 @@ use bira_pc_monitor_core::{
     i18n::{number, tr},
     t,
 };
-use eframe::egui::Ui;
+use eframe::egui::{RichText, Ui};
 
-use crate::widgets::{fields, section, text, usage_bar};
+use crate::widgets::{columns_for, section, usage_bar};
 
 /// Duração de cada fase (single e multi).
 pub const PHASE: Duration = Duration::from_secs(5);
@@ -91,12 +91,22 @@ pub fn show(ui: &mut Ui, s: &Snapshot, state: &mut BenchState) -> bool {
         match &state.outcome {
             Some(Ok(r)) => {
                 ui.add_space(8.0);
-                fields(ui, "bench", |ui| {
-                    text(ui, "CPU", &s.info.cpu.name);
-                    text(ui, "Single-thread", format!("{:.0}", r.single_score));
-                    text(ui, "Multi-thread", format!("{:.0}", r.multi_score));
-                    text(ui, tr("Ganho"), t!("{0}× com {1} threads", number(r.scaling, 2), r.threads));
-                });
+                ui.label(RichText::new(&s.info.cpu.name).strong());
+                ui.add_space(6.0);
+                let scores = [
+                    ("Single-thread", format!("{:.0}", r.single_score)),
+                    ("Multi-thread", format!("{:.0}", r.multi_score)),
+                    (tr("Ganho"), t!("{0}× com {1} threads", number(r.scaling, 2), r.threads).to_string()),
+                ];
+                let columns = columns_for(ui, 220.0, 3);
+                for row in scores.chunks(columns) {
+                    ui.columns(columns, |col| {
+                        for (ui, (label, value)) in col.iter_mut().zip(row) {
+                            ui.weak(*label);
+                            ui.label(RichText::new(value).size(28.0).strong());
+                        }
+                    });
+                }
                 if !r.optimized {
                     ui.colored_label(
                         ui.visuals().warn_fg_color,

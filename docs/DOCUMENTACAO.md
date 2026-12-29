@@ -184,6 +184,8 @@ A aba Relatório congela um snapshot ao ser aberta. A página, o PDF e o JSON us
 
 A interface usa egui com OpenGL e roda em X11 e Wayland. As peças comuns estão em `widgets.rs`, e cada aba tem um arquivo em `tabs/`.
 
+O layout se ajusta à janela, de 640×480 a telas grandes. O número de colunas sai da largura disponível (`columns_for`, `masonry`, `lead_and_two` e `pair`, em `widgets.rs`), e os gráficos e as linhas dos sensores crescem para ocupar a altura que sobra. Quando o conteúdo não cabe, a aba rola.
+
 O tema pode ser claro, escuro ou o do sistema. No Linux, a biblioteca de janelas não informa o tema, então `system_theme.rs` consulta o portal XDG com o `gdbus` e depois acompanha o sinal de mudança. Sem preferência definida no sistema, usa o claro; sem resposta do portal, usa o escuro.
 
 ## 11. Idiomas

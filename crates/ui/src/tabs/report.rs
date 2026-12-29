@@ -11,7 +11,7 @@ use eframe::egui::{self, RichText, Sense, Ui};
 
 use crate::{
     export::{self, Format},
-    widgets::section,
+    widgets::{columns_for, masonry, section},
 };
 
 /// O relatório é uma fotografia: a página e os arquivos usam os mesmos dados.
@@ -89,9 +89,10 @@ pub fn show(ui: &mut Ui, current: &Arc<Snapshot>, bench: Option<&BenchResult>, s
     ui.label(RichText::new(&doc.title).size(20.0).strong());
     ui.weak(&doc.subtitle);
     ui.add_space(6.0);
-    for (i, s) in doc.sections.iter().enumerate() {
+    masonry(ui, "report", 560.0, doc.sections.len(), |ui, i| {
+        let s = &doc.sections[i];
         section(ui, &s.title, |ui| show_section(ui, i, s));
-    }
+    });
     if refresh {
         state.clear();
     }
@@ -106,8 +107,9 @@ fn show_section(ui: &mut Ui, index: usize, s: &Section) {
         fields(ui, &format!("report-{index}-top"), &top.iter().collect::<Vec<_>>());
     }
     if !short.is_empty() {
-        let half = short.len().div_ceil(2);
-        ui.columns(2, |col| {
+        let columns = columns_for(ui, 260.0, 2);
+        let half = short.len().div_ceil(columns);
+        ui.columns(columns, |col| {
             for (c, part) in short.chunks(half).enumerate() {
                 fields(&mut col[c], &format!("report-{index}-{c}"), part);
             }

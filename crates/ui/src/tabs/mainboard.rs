@@ -1,9 +1,17 @@
 use bira_pc_monitor_core::{Snapshot, i18n::tr};
 use eframe::egui::Ui;
 
-use crate::widgets::{field_text, fields, section, text};
+use crate::widgets::{field_text, fields, masonry, section, text};
 
 pub fn show(ui: &mut Ui, s: &Snapshot) {
+    masonry(ui, "mainboard", 400.0, 3, |ui, card| match card {
+        0 => board(ui, s),
+        1 => firmware(ui, s),
+        _ => system(ui, s),
+    });
+}
+
+fn board(ui: &mut Ui, s: &Snapshot) {
     let b = &s.info.board;
     section(ui, tr("Placa-mãe"), |ui| {
         fields(ui, "board", |ui| {
@@ -14,6 +22,10 @@ pub fn show(ui: &mut Ui, s: &Snapshot) {
             field_text(ui, "Host bridge", &b.host_bridge);
         });
     });
+}
+
+fn firmware(ui: &mut Ui, s: &Snapshot) {
+    let b = &s.info.board;
     section(ui, "BIOS / UEFI", |ui| {
         fields(ui, "bios", |ui| {
             field_text(ui, tr("Fabricante"), &b.bios_vendor);
@@ -25,6 +37,10 @@ pub fn show(ui: &mut Ui, s: &Snapshot) {
             field_text(ui, "Secure Boot", &b.secure_boot);
         });
     });
+}
+
+fn system(ui: &mut Ui, s: &Snapshot) {
+    let b = &s.info.board;
     section(ui, tr("Sistema"), |ui| {
         fields(ui, "system", |ui| {
             field_text(ui, tr("Fabricante"), &b.system_vendor);
