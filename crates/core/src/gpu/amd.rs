@@ -3,6 +3,7 @@ use std::time::Instant;
 use super::{GpuInfo, GpuLive, GpuPaths, GpuProbe};
 use crate::{
     CollectError, Metric, Result,
+    linux::parse::{Dpm, parse_dpm},
     sysfs::{list, read, read_num},
 };
 
@@ -25,31 +26,6 @@ impl AmdProbe {
         parse_dpm(&read(&path)?)
             .ok_or_else(|| CollectError::parse(path.display().to_string(), t!("nenhum estado de clock")))
     }
-}
-
-/// Estados de clock em MHz.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Dpm {
-    /// Estado marcado com `*`. A GPU pode não marcar nenhum quando está ociosa.
-    pub current: Option<f64>,
-    pub max: f64,
-}
-
-/// Interpreta `pp_dpm_sclk` e `pp_dpm_mclk`, como `1: 2400Mhz *`.
-pub fn parse_dpm(text: &str) -> Option<Dpm> {
-    let mut dpm: Option<Dpm> = None;
-    for line in text.lines() {
-        let Some((_, rest)) = line.split_once(':') else { continue };
-        let rest = rest.trim();
-        let digits = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
-        let Ok(mhz) = rest[..digits].parse::<f64>() else { continue };
-        let d = dpm.get_or_insert(Dpm { current: None, max: mhz });
-        d.max = d.max.max(mhz);
-        if rest.ends_with('*') {
-            d.current = Some(mhz);
-        }
-    }
-    dpm
 }
 
 impl GpuProbe for AmdProbe {
@@ -94,15 +70,6 @@ impl GpuProbe for AmdProbe {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn dpm_states() {
-        let d = parse_dpm("0: 500Mhz \n1: 1200Mhz *\n2: 2400Mhz \n").unwrap();
-        assert_eq!(d, Dpm { current: Some(1200.0), max: 2400.0 });
-        assert_eq!(parse_dpm("0: 500Mhz\n").unwrap().current, None);
-        assert_eq!(parse_dpm("S: 19Mhz *\n").unwrap().current, Some(19.0));
-        assert_eq!(parse_dpm(""), None);
-    }
 
     #[test]
     fn samples_a_fixture_tree() {

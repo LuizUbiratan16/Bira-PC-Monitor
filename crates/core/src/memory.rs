@@ -1,10 +1,11 @@
-use std::{collections::HashMap, time::Instant};
+use std::time::Instant;
 
 use serde::Serialize;
 
 use crate::{
-    CollectError, Collector, Live, Metric, Result, SysRoot,
+    Collector, Live, Metric, Result, SysRoot,
     i18n::Text,
+    linux::parse::{live_from, parse_meminfo},
     sensors::{Kind, Reading},
     smbios::SmbiosMemory,
     spd::SpdReport,
@@ -37,22 +38,6 @@ pub struct MemoryLive {
     pub used_percent: Metric<f64>,
     pub swap_total_mib: Metric<f64>,
     pub swap_used_mib: Metric<f64>,
-}
-
-/// Campos de `/proc/meminfo` em KiB.
-pub fn parse_meminfo(text: &str) -> Result<HashMap<&str, u64>> {
-    let map: HashMap<&str, u64> = text
-        .lines()
-        .filter_map(|l| {
-            let (key, rest) = l.split_once(':')?;
-            Some((key, rest.split_whitespace().next()?.parse().ok()?))
-        })
-        .collect();
-    if map.contains_key("MemTotal") {
-        Ok(map)
-    } else {
-        Err(CollectError::parse("/proc/meminfo", t!("{0} ausente em /proc/meminfo", "MemTotal".to_owned())))
-    }
 }
 
 /// RAM que o sistema operacional enxerga.
@@ -151,46 +136,10 @@ impl Collector for MemoryCollector {
     }
 }
 
-fn live_from(m: &HashMap<&str, u64>) -> MemoryLive {
-    let mib = |key: &str| {
-        Metric::from_option(
-            m.get(key).map(|k| *k as f64 / 1024.0),
-            t!("{0} ausente em /proc/meminfo", key.to_owned()),
-        )
-    };
-    let diff = |a: &str, b: &str| match (m.get(a), m.get(b)) {
-        (Some(x), Some(y)) => Metric::ok(x.saturating_sub(*y) as f64 / 1024.0),
-        _ => Metric::na(t!("{0} ou {1} ausente em /proc/meminfo", a.to_owned(), b.to_owned())),
-    };
-    let total = mib("MemTotal");
-    let used = diff("MemTotal", "MemAvailable");
-    MemoryLive {
-        used_percent: match (used.value, total.value) {
-            (Some(u), Some(t)) if t > 0.0 => Metric::ok(100.0 * u / t),
-            _ => Metric::na(t!("{0} ausente em /proc/meminfo", "MemAvailable".to_owned())),
-        },
-        total_mib: total,
-        used_mib: used,
-        available_mib: mib("MemAvailable"),
-        cached_mib: mib("Cached"),
-        swap_total_mib: mib("SwapTotal"),
-        swap_used_mib: diff("SwapTotal", "SwapFree"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn meminfo() {
-        let text = include_str!("../tests/fixtures/meminfo.txt");
-        let live = live_from(&parse_meminfo(text).unwrap());
-        assert_eq!(live.total_mib.value.unwrap().round(), 23761.0);
-        assert!((live.used_percent.value.unwrap() - 26.14).abs() < 0.01);
-        assert_eq!(live.swap_used_mib.value, Some(0.0));
-        assert!(parse_meminfo("nada").is_err());
-    }
+    use crate::CollectError;
 
     #[test]
     fn without_smbios_spd_fills_in_and_the_rest_explains_itself() {

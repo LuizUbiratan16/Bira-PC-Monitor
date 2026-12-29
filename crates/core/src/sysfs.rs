@@ -86,28 +86,9 @@ fn natural_key(name: &str) -> (String, u64, String) {
     (name[..start].to_owned(), name[start..end].parse().unwrap_or(0), name[end..].to_owned())
 }
 
-/// Expande listas do kernel como `0-3,8`.
-pub fn parse_cpu_list(text: &str) -> Vec<usize> {
-    text.trim()
-        .split(',')
-        .filter_map(|part| match part.split_once('-') {
-            Some((a, b)) => Some(a.trim().parse().ok()?..=b.trim().parse().ok()?),
-            None => part.trim().parse().ok().map(|n| n..=n),
-        })
-        .flatten()
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn cpu_lists() {
-        assert_eq!(parse_cpu_list("0-3,8\n"), [0, 1, 2, 3, 8]);
-        assert_eq!(parse_cpu_list("5"), [5]);
-        assert!(parse_cpu_list("").is_empty());
-    }
 
     #[test]
     fn natural_order() {

@@ -14,12 +14,12 @@ use serde::Serialize;
 use crate::{
     Collector, Live, Metric, Result, SysRoot,
     i18n::Text,
-    pci::{Bar, PciDevice, PciIds, parse_bars},
+    linux::parse::parse_bars,
+    pci::{Bar, PciDevice, PciIds},
     sensors::{Channel, Kind, Reading, hwmon_channels, is_suspended},
     sysfs::{file_name, list, read, read_num},
 };
 
-pub use amd::parse_dpm;
 pub use nvidia::parse_smi;
 
 #[derive(Debug, Clone, Serialize)]

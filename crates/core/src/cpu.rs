@@ -9,8 +9,9 @@ use serde::Serialize;
 use crate::{
     CollectError, Collector, Live, Metric, Result, SysRoot, cpu_names,
     i18n::{Text, number},
+    linux::parse::{CpuTimes, parse_cache_size, parse_cpu_list, parse_cpuinfo, parse_stat},
     sensors::{Kind, Reading},
-    sysfs::{self, file_name, list, parse_cpu_list, read, read_num},
+    sysfs::{self, file_name, list, read, read_num},
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -96,58 +97,6 @@ pub struct CoreLive {
     pub cpu: usize,
     pub load_percent: Metric<f64>,
     pub mhz: Metric<f64>,
-}
-
-/// Campos de `/proc/cpuinfo` usados aqui.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct ProcCpuInfo {
-    pub vendor: String,
-    pub name: String,
-    pub family: Option<u32>,
-    pub model: Option<u32>,
-    pub stepping: Option<u32>,
-    pub microcode: Option<String>,
-    pub flags: BTreeSet<String>,
-    /// Número da CPU lógica e `cpu MHz`.
-    pub mhz: BTreeMap<usize, f64>,
-    pub threads: usize,
-}
-
-pub fn parse_cpuinfo(text: &str) -> Result<ProcCpuInfo> {
-    let mut info = ProcCpuInfo::default();
-    let mut current = None;
-    for line in text.lines() {
-        let Some((key, value)) = line.split_once(':') else { continue };
-        let (key, value) = (key.trim(), value.trim());
-        if key == "processor" {
-            current = value.parse().ok();
-            info.threads += 1;
-            continue;
-        }
-        if key == "cpu MHz" {
-            if let (Some(cpu), Ok(mhz)) = (current, value.parse()) {
-                info.mhz.insert(cpu, mhz);
-            }
-            continue;
-        }
-        if info.threads > 1 {
-            continue; // Os demais campos se repetem em cada CPU.
-        }
-        match key {
-            "vendor_id" => info.vendor = value.to_owned(),
-            "model name" | "Processor" => info.name = value.to_owned(),
-            "cpu family" => info.family = value.parse().ok(),
-            "model" => info.model = value.parse().ok(),
-            "stepping" => info.stepping = value.parse().ok(),
-            "microcode" => info.microcode = Some(value.to_owned()),
-            "flags" | "Features" => info.flags = value.split_whitespace().map(str::to_owned).collect(),
-            _ => {}
-        }
-    }
-    if info.threads == 0 {
-        return Err(CollectError::parse("/proc/cpuinfo", t!("nenhum processador listado")));
-    }
-    Ok(info)
 }
 
 /// Flag do kernel e o nome exibido, na ordem de exibição.
@@ -277,16 +226,6 @@ fn read_cache(dir: &Path) -> Result<CacheInfo> {
     })
 }
 
-fn parse_cache_size(text: &str) -> Option<u64> {
-    if let Some(k) = text.strip_suffix('K') {
-        k.parse().ok()
-    } else if let Some(m) = text.strip_suffix('M') {
-        m.parse::<u64>().ok().map(|m| m * 1024)
-    } else {
-        text.parse::<u64>().ok().map(|b| b / 1024)
-    }
-}
-
 /// Domínio RAPL do pacote, de onde saem TDP e limites de potência (legíveis sem root).
 fn rapl_constraint(root: &SysRoot, constraint: &str, field: &str) -> Metric<f64> {
     let dir = root.path("/sys/class/powercap/intel-rapl:0");
@@ -372,39 +311,6 @@ pub fn read_info(root: &SysRoot) -> Result<CpuInfo> {
         caches: read_caches(root),
         topology,
     })
-}
-
-/// Tempo ocupado e total de uma CPU em `/proc/stat`, em jiffies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CpuTimes {
-    pub busy: u64,
-    pub total: u64,
-}
-
-/// Devolve o agregado e os valores por CPU lógica.
-pub fn parse_stat(text: &str) -> Result<(CpuTimes, BTreeMap<usize, CpuTimes>)> {
-    let mut total = None;
-    let mut cpus = BTreeMap::new();
-    for line in text.lines() {
-        let Some(rest) = line.strip_prefix("cpu") else { continue };
-        let mut fields = rest.split(' ');
-        let id = fields.next().unwrap_or_default();
-        // user nice system idle iowait irq softirq steal; guest já está incluído em user.
-        let v: Vec<u64> = fields.filter_map(|f| f.parse().ok()).take(8).collect();
-        if v.len() < 4 {
-            return Err(CollectError::parse("/proc/stat", t!("linha curta: {0}", format!("{line:?}"))));
-        }
-        let sum: u64 = v.iter().sum();
-        let idle = v[3] + v.get(4).copied().unwrap_or(0);
-        let times = CpuTimes { busy: sum - idle, total: sum };
-        match id.parse() {
-            Ok(n) => {
-                cpus.insert(n, times);
-            }
-            Err(_) => total = Some(times),
-        }
-    }
-    total.map(|t| (t, cpus)).ok_or_else(|| CollectError::parse("/proc/stat", t!("sem a linha agregada")))
 }
 
 fn load_between(before: Option<&CpuTimes>, after: &CpuTimes) -> Metric<f64> {
@@ -539,54 +445,12 @@ pub fn kernel_release(root: &SysRoot) -> String {
 mod tests {
     use super::*;
 
-    const TIGER_LAKE: &str = include_str!("../tests/fixtures/cpuinfo-tigerlake.txt");
-
     #[test]
-    fn parses_real_cpuinfo() {
-        let info = parse_cpuinfo(TIGER_LAKE).unwrap();
-        assert_eq!(info.vendor, "GenuineIntel");
-        assert_eq!((info.family, info.model, info.stepping), (Some(6), Some(140), Some(1)));
-        assert_eq!(info.threads, 4);
-        assert_eq!(info.mhz.len(), 4);
-        assert_eq!(x86_level(&info.flags), Some(4));
-        let isa = instruction_sets(&info.flags);
-        for name in ["SSE4.2", "AVX2", "AVX-512F", "VT-x", "SHA"] {
-            assert!(isa.iter().any(|i| i == name), "faltou {name}");
-        }
-        assert!(!isa.iter().any(|i| i == "AMD-V"));
-        assert_eq!(cpu_names::lookup("GenuineIntel", 6, 140, 1).unwrap().0, "Tiger Lake");
-    }
-
-    #[test]
-    fn parses_arm64_cpuinfo() {
-        let info = parse_cpuinfo(include_str!("../tests/fixtures/cpuinfo-arm64-cortex-a76.txt")).unwrap();
-        assert_eq!(info.threads, 4);
-        assert!(instruction_sets(&info.flags).iter().any(|i| i == "NEON"));
-        assert_eq!(x86_level(&info.flags), None);
-    }
-
-    #[test]
-    fn rejects_empty_cpuinfo() {
-        assert!(parse_cpuinfo("").is_err());
-    }
-
-    #[test]
-    fn stat_load() {
-        let (a, cpus) =
-            parse_stat("cpu  10 0 10 70 10 0 0 0 0 0\ncpu0 10 0 10 70 10 0 0 0 0 0\nintr 1\n").unwrap();
-        assert_eq!(a, CpuTimes { busy: 20, total: 100 });
-        assert_eq!(cpus.len(), 1);
+    fn load_needs_two_samples_and_elapsed_time() {
+        let a = CpuTimes { busy: 20, total: 100 };
         let b = CpuTimes { busy: 70, total: 200 };
         assert_eq!(load_between(Some(&a), &b).value, Some(50.0));
         assert!(load_between(None, &b).value.is_none());
         assert!(load_between(Some(&b), &b).value.is_none());
-        assert!(parse_stat("cpu 1 2").is_err());
-    }
-
-    #[test]
-    fn cache_sizes() {
-        assert_eq!(parse_cache_size("1280K"), Some(1280));
-        assert_eq!(parse_cache_size("32M"), Some(32768));
-        assert_eq!(parse_cache_size("x"), None);
     }
 }

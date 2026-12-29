@@ -49,25 +49,6 @@ pub struct Bar {
     pub prefetchable: bool,
 }
 
-/// Lê as seis primeiras linhas de `resource` (`início fim flags`).
-pub fn parse_bars(text: &str) -> Vec<Bar> {
-    const IO: u64 = 0x100;
-    const PREFETCH: u64 = 0x2000;
-    text.lines()
-        .take(6)
-        .enumerate()
-        .filter_map(|(index, line)| {
-            let mut n = line.split_whitespace().map(|h| u64::from_str_radix(h.trim_start_matches("0x"), 16));
-            let (start, end, flags) = (n.next()?.ok()?, n.next()?.ok()?, n.next()?.ok()?);
-            (end > start && flags & IO == 0).then(|| Bar {
-                index,
-                size: end - start + 1,
-                prefetchable: flags & PREFETCH != 0,
-            })
-        })
-        .collect()
-}
-
 /// Base de nomes PCI. Vazia se o pacote `hwdata` não estiver instalado.
 #[derive(Debug, Default)]
 pub struct PciIds {
@@ -132,18 +113,5 @@ mod tests {
         assert_eq!(ids.device(0x8086, 0x9a78), Some("Tiger Lake-LP GT2"));
         assert_eq!(ids.device(0x1002, 0x73bf), Some("Navi 21"));
         assert_eq!(ids.device(0x1002, 0x0e3a), None);
-    }
-
-    #[test]
-    fn bars_from_real_resource() {
-        let bars = parse_bars(include_str!("../tests/fixtures/resource-tgl-igpu.txt"));
-        // A BAR4 é de I/O e fica de fora.
-        assert_eq!(
-            bars,
-            [
-                Bar { index: 0, size: 16 << 20, prefetchable: false },
-                Bar { index: 2, size: 256 << 20, prefetchable: true },
-            ]
-        );
     }
 }
