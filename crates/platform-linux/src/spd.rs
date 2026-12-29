@@ -44,3 +44,33 @@ pub fn read_all(root: &SysRoot) -> SpdReport {
     }
     report
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write(root: &std::path::Path, path: &str, content: &[u8]) {
+        let path = root.join("sys/bus/i2c/devices").join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+
+    #[test]
+    fn explains_every_module_it_cannot_read() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = SysRoot::isolated(tmp.path());
+        assert!(read_all(&root).notes[0].to_string().contains("modprobe"));
+
+        write(tmp.path(), "0-0050/name", b"ee1004");
+        // O spd5118 entrega a EEPROM por nvmem, aqui com um conteúdo curto demais.
+        write(tmp.path(), "0-0051/name", b"spd5118");
+        write(tmp.path(), "0-0051/spd5118-0/nvmem", &[0, 0, 0x12]);
+        write(tmp.path(), "0-0052/name", b"outro");
+        let report = read_all(&root);
+        assert!(report.modules.is_empty());
+        let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
+        assert_eq!(notes.len(), 2);
+        assert!(notes[0].contains("não publicou a EEPROM"), "{notes:?}");
+        assert!(notes[1].contains("0-0051") && notes[1].contains("bytes"), "{notes:?}");
+    }
+}

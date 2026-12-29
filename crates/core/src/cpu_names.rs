@@ -181,6 +181,34 @@ pub fn arm_core(implementer: u32, part: u32) -> Option<&'static str> {
 mod tests {
     use super::*;
 
+    /// Varre todo o espaço de códigos: nenhuma entrada das tabelas pode ficar em branco.
+    #[test]
+    fn every_table_entry_is_filled_in() {
+        let mut found = 0;
+        for model in 0..=0xFF {
+            for stepping in 0..=15 {
+                if let Some((name, node)) = lookup("GenuineIntel", 6, model, stepping) {
+                    assert!(!name.is_empty() && !node.is_empty());
+                }
+            }
+            for family in [0x10, 0x15, 0x16, 0x17, 0x19, 0x1A] {
+                if let Some((name, node)) = lookup("AuthenticAMD", family, model, 0) {
+                    assert!(!name.is_empty() && !node.is_empty());
+                    found += 1;
+                }
+            }
+        }
+        for implementer in 0..=0xFF {
+            for part in 0..=0xFFF {
+                if let Some(name) = arm_core(implementer, part) {
+                    assert!(arm_vendor(implementer).is_some(), "{name} sem fabricante");
+                    found += 1;
+                }
+            }
+        }
+        assert!(found > 100);
+    }
+
     #[test]
     fn known_and_unknown_models() {
         let name = |v, f, m, s| lookup(v, f, m, s).map(|n| n.0);

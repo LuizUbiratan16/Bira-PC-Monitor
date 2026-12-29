@@ -467,7 +467,7 @@ A Sprint 5 vem antes do Windows porque todo backend novo herda o comportamento d
 
 ## 16. Andamento
 
-A UI não mudou em nenhuma sprint. São 66 testes, todos passando no notebook, com e sem as features.
+A UI não mudou em nenhuma sprint. São 70 testes, todos passando no notebook, com e sem as features.
 
 | Sprint | Feito | Decisões e mudanças de contrato |
 |---|---|---|

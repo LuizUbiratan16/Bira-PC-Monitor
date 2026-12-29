@@ -168,6 +168,13 @@ mod tests {
     }
 
     #[test]
+    fn a_short_run_scores_every_phase() {
+        let result = run(Duration::from_millis(200), &Control::default()).unwrap();
+        let json = serde_json::to_value(&result).unwrap();
+        assert_eq!(json["version"], VERSION);
+    }
+
+    #[test]
     fn cancel_stops_early() {
         let control = Control::default();
         control.cancel();

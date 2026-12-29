@@ -73,7 +73,9 @@ jobs:
       - run: >
           cargo llvm-cov --workspace --locked --ignore-filename-regex 'crates/ui/'
           --fail-under-lines 85 --lcov --output-path lcov.info
-      - run: cargo llvm-cov report --ignore-filename-regex 'crates/ui/' >> "$GITHUB_STEP_SUMMARY"
+      # Mesmo abaixo da meta, a tabela por arquivo fica no log e no resumo.
+      - if: always()
+        run: cargo llvm-cov report --ignore-filename-regex 'crates/ui/' | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: cobertura-lcov

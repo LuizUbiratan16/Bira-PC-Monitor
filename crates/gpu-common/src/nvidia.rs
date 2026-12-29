@@ -297,6 +297,25 @@ mod tests {
         assert!(probe.query().unwrap_err().to_string().contains("não respondeu"));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn smi_fills_identification_and_metrics() {
+        let tmp = std::env::temp_dir().join(format!("bira-smi-{}", std::process::id()));
+        std::fs::write(
+            &tmp,
+            "echo 'RTX 3060, 94.06, 550.54, 12288, 1024, 7, 2, 1320, 7300, 2100, 45, 30, 38.51, 170.00'\n",
+        )
+        .unwrap();
+        // O `sh` roda o roteiro, para o teste não depender da permissão de execução.
+        let mut command = Command::new("sh");
+        command.arg(&tmp);
+        let (success, text) = run_with_timeout(&mut command, Duration::from_secs(2)).unwrap().unwrap();
+        std::fs::remove_file(&tmp).unwrap();
+        assert!(success);
+        let row = parse_smi(&text).unwrap();
+        assert_eq!((row.number(5).value, row.number(11).value), (Some(7.0), Some(30.0)));
+    }
+
     #[test]
     fn missing_smi_explains_itself() {
         let mut probe = smi_probe(PathBuf::from("/nao/existe/nvidia-smi"), "0000:01:00.0");

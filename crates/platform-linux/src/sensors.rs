@@ -329,7 +329,7 @@ pub fn energy_to_watts(before_uj: u64, after_uj: u64, range_uj: u64, elapsed: Du
         None => (range_uj.checked_sub(before_uj)?).checked_add(after_uj)?,
     };
     let secs = elapsed.as_secs_f64();
-    (secs > 0.0).then(|| delta as f64 / 1e6 / secs)
+    (secs > 0.0).then_some(delta as f64 / 1e6 / secs)
 }
 
 impl SensorProvider for RaplCollector {

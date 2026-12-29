@@ -219,7 +219,7 @@ O tema e o idioma ficam em `~/.config/bira-pc-monitor/config.json`, ou em `$XDG_
 
 ## 14. Testes e validação
 
-São 66 testes automáticos. O de referência (`platform-linux/tests/golden.rs`) compara o JSON de uma máquina montada em fixtures; para aceitar uma mudança intencional, rode com `UPDATE_GOLDEN=1`.
+São 70 testes automáticos. O de referência (`platform-linux/tests/golden.rs`) compara o JSON de uma máquina montada em fixtures; para aceitar uma mudança intencional, rode com `UPDATE_GOLDEN=1`.
 
 ```bash
 cargo test --workspace
